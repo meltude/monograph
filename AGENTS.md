@@ -26,10 +26,17 @@ nix develop -c make check
 
 ## Code layout gotchas
 
-- `src/main.c` is one large translation unit that `#include`s
-  `include/mono/{client,ipc,ext,animation}.h` near the bottom. Those headers
-  are implementation code, not separate objects. The Makefile only compiles
-  `main.c`, `util.c`, `parser.c`, `workspace.c`, and generated protocol C.
+- `src/main.c` is one translation unit. It `#include`s the implementation
+  headers `include/mono/{client,ipc,ext,animation}.h` and the domain units
+  `src/{dwindle,canvas,window,output,input,status,actions,xwayland}.c`.
+  Those `.c` files are included, not compiled separately; the Makefile only
+  compiles `main.c`, `util.c`, `parser.c`, `workspace.c`, and generated
+  protocol C. The `main.o` rule lists every included `.c` as a dependency.
+- Domain ownership: `window.c` clients/focus/tags/fullscreen, `output.c`
+  monitors/layers/backdrop/output management/session lock, `input.c`
+  keyboard/pointer/seat/cursor/drag, `dwindle.c` tile tree, `canvas.c`
+  canvas transforms, `actions.c` action dispatch, `status.c` bar/IPC status,
+  `xwayland.c` X11 integration.
 - Tests include source directly: `tests/animation.c` includes `../src/main.c`,
   and `tests/parser.c` includes `../src/parser.c`. Keep symbols static or add
   stubs (for example `dispatch_action` in `tests/parser.c`).
@@ -62,13 +69,26 @@ nix develop -c make check
   `nix build` / `nix flake check`, or you get
   `Path '...' in the repository ... is not tracked by Git`.
 - Flake outputs: `packages.{monograph,monoctl,example-config}`, `overlays`,
-  `nixosModules`, and `nixosConfigurations.monograph-vm`.
+  `nixosModules`, `homeManagerModules`, `hjemModules`, and
+  `nixosConfigurations.monograph-vm{,-sdl}`.
 - `monoctl` is a wrapper symlink into the `monograph` derivation; the real
   binary is built by the main Makefile.
-- The NixOS module lives in `nix/modules/monograph.nix` and writes
+- Module layout: shared option definitions in `nix/lib/options.nix`, Lua
+  generator in `nix/lib/config.nix`. NixOS, Home Manager, and hjem modules all
+  reuse them; edit shared options/generator there, not in one module only.
+- The NixOS module (`nix/modules/Nixos/monograph.nix`) writes
   `/etc/monograph/config.lua`. `programs.monograph.useSystemConfig` (default
   true) starts the session with `-c /etc/monograph/config.lua`, because a user
   config otherwise shadows it.
+- The Home Manager module (`nix/modules/Home-manager/monograph.nix`) writes
+  `~/.config/monograph/config.lua` via `xdg.configFile` and adds the package to
+  `home.packages`.
+- The hjem module (`nix/modules/Hjem/monograph.nix`) is a *user* module: consumers add it with
+  `hjem.extraModules` and enable `hjem.users.<name>.programs.monograph`. It
+  writes through `xdg.config.files` and adds the package to the user's
+  `packages`.
+- All modules default `package` to `pkgs.monograph`, so consumers need the
+  flake overlay (or an explicit package).
 - Session packages must set `passthru.providedSessions = [ "monograph" ]`
   (`nix/packages/monograph.nix` does). Without it,
   `services.displayManager.sessionPackages` fails to evaluate.
@@ -76,7 +96,7 @@ nix develop -c make check
   optional when testing the module.
 - Test VM: `nix build .#nixosConfigurations.monograph-vm.config.system.build.vm`
   then `./result/bin/run-monograph-test-vm`. Config in
-  `nix/test/configuration.nix`; it autologins as `tester` and starts Monograph on
+  `tests/nix/test/configuration.nix`; it autologins as `tester` and starts Monograph on
   tty1. The VM needs host GL for `virtio-vga-gl`; scenefx is GL-only, so a
   non-GL VGA device cannot work. If QEMU shows
   "Display output is not active", use `nixosConfigurations.monograph-vm-sdl`

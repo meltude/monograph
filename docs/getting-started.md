@@ -146,5 +146,6 @@ Read [Configuration](configuration.md) to customize these controls.
 
 - [Configuration](configuration.md)
 - [Actions](actions.md)
+- [Nix](nix.md)
 - [monoctl IPC](monoctl.md)
 - [Troubleshooting](troubleshooting.md)

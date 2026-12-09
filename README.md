@@ -30,75 +30,14 @@ and XCB when XWayland is enabled. Full package details live in
 
 ### Nix
 
-Development shell:
+The flake provides the package, dev shell, overlay, NixOS/Home Manager/hjem
+modules, and a test VM. See [Nix](docs/nix.md) for module options and VM setup.
 
 ```sh
 nix develop
 make
-```
-
-Run the package directly:
-
-```sh
 nix run .
 ```
-
-Test the module-generated configuration without installing it:
-
-```sh
-cfg=$(nix build .#example-config --no-link --print-out-paths)
-nix run . -- -c "$cfg"
-```
-
-#### NixOS module
-
-This flake provides a NixOS module; it does not provide Home Manager configuration.
-
-```nix
-{
-  imports = [ monograph.inputs.self.nixosModules.default ];
-
-  programs.monograph = {
-    enable = true;
-    gaps = 0;
-    innerBorderPx = 2;
-    outerBorderPx = 2;
-    terminal = "foot";
-    autostart = [ "waybar" ];
-
-    extraConfig = ''
-      monograph.bind("logo+c", monograph.move_center())
-    '';
-  };
-}
-```
-
-The `logo` modifier means the Super/Windows key. The module generates the
-standard bindings by default (`defaultBindings = true`), so `logo+T` opens the
-terminal, and `logo+1`..`logo+9`, `logo+h/j/k/l`, and similar work out of the
-box. Set `terminal` and `launcher` to match your programs.
-
-The module generates `/etc/monograph/config.lua` and starts the session with
-`-c /etc/monograph/config.lua` (`useSystemConfig = true`), so this configuration
-takes precedence over a user file. Set `useSystemConfig = false` to let
-`~/.config/monograph/config.lua` win instead.
-
-The module also installs `monograph`, `monoctl`, and `monograph-autostart`, and
-registers Monograph as a Wayland session. Available NixOS options include
-appearance, animations, input/XKB, monitor rules, window rules, and arbitrary
-`extraConfig` Lua.
-
-#### Test VM
-
-A ready-to-boot VM lives in [`nix/test/configuration.nix`](nix/test/configuration.nix).
-It autologins as `tester` and starts Monograph on tty1:
-
-```sh
-nix build .#nixosConfigurations.monograph-vm.config.system.build.vm
-./result/bin/run-monograph-test-vm
-```
-
-See [nix/test/README.md](nix/test/README.md) for requirements and customization.
 
 ### Other Systems
 
@@ -163,6 +102,7 @@ See [Configuration](docs/configuration.md) and the commented
 - [Configuration](docs/configuration.md): Lua options, callbacks, modules, hot
   reload
 - [Actions](docs/actions.md): supported `monograph.action()` names and arguments
+- [Nix](docs/nix.md): flake outputs, NixOS/Home Manager/hjem modules, test VM
 - [monoctl IPC](docs/monoctl.md): query, watch, and change compositor state
 - [Troubleshooting](docs/troubleshooting.md): config, build, runtime, XWayland,
   IPC, and memory issues

@@ -92,7 +92,9 @@ $(MONO_BUILD)/monograph: $(MONO_BUILD)/main.o $(MONO_BUILD)/util.o \
 	$(MONO_BUILD)/ext-workspace-v1-protocol.o | $(MONO_BUILD)
 	$(CC) $^ $(DWLCFLAGS) $(LDFLAGS) $(LDLIBS) -o $@
 
-$(MONO_BUILD)/main.o: src/main.c include/mono/client.h config/config.h include/mono/ipc.h \
+$(MONO_BUILD)/main.o: src/main.c src/dwindle.c src/canvas.c src/window.c \
+	src/output.c src/input.c src/status.c src/actions.c src/xwayland.c \
+	include/mono/client.h config/config.h include/mono/ipc.h \
 	protocols/generated/dwl-ipc-unstable-v2-protocol.h \
 	include/mono/ext.h include/mono/animation.h include/mono/workspace.h protocols/generated/ext-workspace-v1-protocol.h \
 	protocols/generated/cursor-shape-v1-protocol.h protocols/generated/pointer-constraints-unstable-v1-protocol.h \

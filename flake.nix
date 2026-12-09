@@ -25,7 +25,7 @@
 
       monographModule = { ... }: {
         nixpkgs.overlays = [ monographOverlay ];
-        imports = [ ./nix/modules/monograph.nix ];
+        imports = [ ./nix/modules/Nixos/monograph.nix ];
       };
     in
     flake-utils.lib.eachDefaultSystem (
@@ -89,23 +89,30 @@
       overlays.monograph = monographOverlay;
       nixosModules.default = monographModule;
       nixosModules.monograph = monographModule;
+      homeManagerModules.default = ./nix/modules/Home-manager/monograph.nix;
+      homeManagerModules.monograph = ./nix/modules/Home-manager/monograph.nix;
+      hjemModules.default = ./nix/modules/Hjem/monograph.nix;
+      hjemModules.monograph = ./nix/modules/Hjem/monograph.nix;
 
       nixosConfigurations.monograph-vm = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
-        specialArgs = { monographVmDisplay = "gtk,gl=on"; };
+        specialArgs = {
+          monographVmDisplay = "gtk,gl=on";
+        };
         modules = [
           monographModule
-          ./nix/test/configuration.nix
+          ./tests/nix/test/configuration.nix
         ];
       };
 
-      # Fallback for hosts where GTK cannot create a GL context.
       nixosConfigurations.monograph-vm-sdl = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
-        specialArgs = { monographVmDisplay = "sdl,gl=on"; };
+        specialArgs = {
+          monographVmDisplay = "sdl,gl=on";
+        };
         modules = [
           monographModule
-          ./nix/test/configuration.nix
+          ./tests/nix/test/configuration.nix
         ];
       };
     };

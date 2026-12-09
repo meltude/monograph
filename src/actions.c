@@ -1,0 +1,227 @@
+/* Included by src/main.c; do not compile separately. */
+
+/* Config action dispatch and process actions. */
+
+
+void
+chvt(const Arg *arg)
+{
+	if (!session) {
+		fprintf(stderr, "monograph: chvt: no session (not running on DRM)\n");
+		return;
+	}
+	wlr_session_change_vt(session, arg->ui);
+}
+
+
+static int
+parse_int_arg(const char *text, int *value)
+{
+	char *end;
+	long parsed;
+
+	if (!text || !*text)
+		return 0;
+	errno = 0;
+	parsed = strtol(text, &end, 10);
+	if (errno == ERANGE || *end || parsed < INT_MIN || parsed > INT_MAX)
+		return 0;
+	*value = (int)parsed;
+	return 1;
+}
+
+
+static int
+parse_uint_arg(const char *text, uint32_t *value)
+{
+	char *end;
+	unsigned long parsed;
+
+	if (!text || !*text || *text == '-')
+		return 0;
+	errno = 0;
+	parsed = strtoul(text, &end, 10);
+	if (errno == ERANGE || *end || parsed > UINT32_MAX)
+		return 0;
+	*value = (uint32_t)parsed;
+	return 1;
+}
+
+
+static ActionType
+action_type(const char *action)
+{
+	if (!strcmp(action, "spawn")) return ActionSpawn;
+	if (!strcmp(action, "killclient")) return ActionKillClient;
+	if (!strcmp(action, "togglefloating")) return ActionToggleFloating;
+	if (!strcmp(action, "togglefullscreen")) return ActionToggleFullscreen;
+	if (!strcmp(action, "togglegaps")) return ActionToggleGaps;
+	if (!strcmp(action, "quit")) return ActionQuit;
+	if (!strcmp(action, "viewshift")) return ActionViewShift;
+	if (!strcmp(action, "togglecanvas")) return ActionCanvasToggle;
+	if (!strcmp(action, "canvaspan")) return ActionCanvasPan;
+	if (!strcmp(action, "tagshift")) return ActionTagShift;
+	if (!strcmp(action, "movecenter")) return ActionMoveCenter;
+	if (!strcmp(action, "view")) return ActionView;
+	if (!strcmp(action, "toggleview")) return ActionToggleView;
+	if (!strcmp(action, "tag")) return ActionTag;
+	if (!strcmp(action, "toggletag")) return ActionToggleTag;
+	if (!strcmp(action, "focusdir")) return ActionFocusDir;
+	if (!strcmp(action, "swapdir")) return ActionSwapDir;
+	if (!strcmp(action, "focusmon")) return ActionFocusMonitor;
+	if (!strcmp(action, "setlayout")) return ActionSetLayout;
+	if (!strcmp(action, "tagmon")) return ActionTagMonitor;
+	if (!strcmp(action, "moveresize")) return ActionMoveResize;
+	if (!strcmp(action, "chvt")) return ActionChvt;
+	return ActionUnknown;
+}
+
+
+static enum wlr_direction
+direction_arg(const char *name)
+{
+	if (!name)
+		return (enum wlr_direction)-1;
+	switch (name[0]) {
+	case 'l': return !strcmp(name, "left") ? WLR_DIRECTION_LEFT : -1;
+	case 'r': return !strcmp(name, "right") ? WLR_DIRECTION_RIGHT : -1;
+	case 'u': return !strcmp(name, "up") ? WLR_DIRECTION_UP : -1;
+	case 'd': return !strcmp(name, "down") ? WLR_DIRECTION_DOWN : -1;
+	default: return (enum wlr_direction)-1;
+	}
+}
+
+
+/* dispatch_action maps a CfgKeybind/CfgButton action string to the
+ * corresponding compositor function and calls it. args[0] is used where
+ * needed (spawn argv, tag mask, direction, etc). */
+void
+dispatch_action(const char *action, const char (*args)[CFG_MAX_STRLEN], int nargs)
+{
+	Arg arg = {0};
+	const char *a0 = nargs > 0 ? args[0] : NULL;
+	int parsed;
+
+	switch (action_type(action)) {
+	case ActionSpawn: {
+		const char *argv[CFG_MAX_ARGS + 1];
+		int i;
+		for (i = 0; i < nargs && i < CFG_MAX_ARGS; i++)
+			argv[i] = args[i];
+		argv[i] = NULL;
+		arg.v = argv;
+		spawn(&arg);
+		break;
+	}
+	case ActionKillClient: killclient(NULL); break;
+	case ActionToggleFloating: togglefloating(NULL); break;
+	case ActionToggleFullscreen: togglefullscreen(NULL); break;
+	case ActionToggleGaps: togglegaps(NULL); break;
+	case ActionQuit: quit(NULL); break;
+	case ActionViewShift:
+		if (a0 && parse_int_arg(a0, &parsed)) arg.i = parsed;
+		viewshift(&arg);
+		break;
+	case ActionCanvasToggle:
+	case ActionCanvasPan:
+		fprintf(stderr, "monograph: canvas mode is disabled; Monograph only uses dwindle tiling\n");
+		break;
+	case ActionTagShift:
+		if (a0 && parse_int_arg(a0, &parsed)) arg.i = parsed;
+		tagshift(&arg);
+		break;
+	case ActionMoveCenter:
+		if (a0 && parse_int_arg(a0, &parsed)) arg.i = parsed;
+		movecenter(&arg);
+		break;
+	case ActionView:
+		if (a0 && strcmp(a0, "all") == 0) arg.ui = ~0u;
+		else if (a0 && !parse_uint_arg(a0, &arg.ui)) {
+			fprintf(stderr, "monograph: invalid view tag mask '%s'\n", a0);
+			break;
+		}
+		view(&arg);
+		break;
+	case ActionToggleView:
+		if (!a0 || !parse_uint_arg(a0, &arg.ui)) {
+			fprintf(stderr, "monograph: invalid toggleview tag mask\n");
+			break;
+		}
+		toggleview(&arg);
+		break;
+	case ActionTag:
+		if (!a0 || !parse_uint_arg(a0, &arg.ui)) {
+			fprintf(stderr, "monograph: invalid tag mask\n");
+			break;
+		}
+		tag(&arg);
+		break;
+	case ActionToggleTag:
+		if (!a0 || !parse_uint_arg(a0, &arg.ui)) {
+			fprintf(stderr, "monograph: invalid toggletag tag mask\n");
+			break;
+		}
+		toggletag(&arg);
+		break;
+	case ActionFocusDir:
+		arg.i = direction_arg(a0);
+		focusdir(&arg);
+		break;
+	case ActionSwapDir:
+		arg.i = direction_arg(a0);
+		swapdir(&arg);
+		break;
+	case ActionFocusMonitor:
+		arg.i = direction_arg(a0);
+		focusmon(&arg);
+		break;
+	case ActionSetLayout:
+		if (a0) {
+			if (!parse_uint_arg(a0, &arg.ui)) {
+				fprintf(stderr, "monograph: invalid layout index '%s'\n", a0);
+				break;
+			}
+		}
+		setlayout(a0 ? &arg : NULL);
+		break;
+	case ActionTagMonitor:
+		arg.i = direction_arg(a0);
+		tagmon(&arg);
+		break;
+	case ActionMoveResize:
+		if (a0 && !strcmp(a0, "move")) arg.ui = CurMove;
+		else if (a0 && !strcmp(a0, "resize")) arg.ui = CurResize;
+		moveresize(&arg);
+		break;
+	case ActionChvt:
+		if (a0 && !parse_uint_arg(a0, &arg.ui)) {
+			fprintf(stderr, "monograph: invalid VT '%s'\n", a0);
+			break;
+		}
+		chvt(&arg);
+		break;
+	case ActionUnknown:
+		fprintf(stderr, "monograph: unknown action '%s'\n", action);
+		break;
+	}
+}
+
+
+void
+quit(const Arg *arg)
+{
+	wl_display_terminate(dpy);
+}
+
+
+void
+spawn(const Arg *arg)
+{
+	if (fork() == 0) {
+		dup2(STDERR_FILENO, STDOUT_FILENO);
+		setsid();
+		execvp(((char **)arg->v)[0], (char **)arg->v);
+		die("dwl: execvp %s failed:", ((char **)arg->v)[0]);
+	}
+}
+
