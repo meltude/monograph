@@ -52,6 +52,8 @@ stdenv.mkDerivation rec {
 
   makeFlags = [ "PREFIX=${placeholder "out"}" ];
 
+  passthru.providedSessions = [ "monograph" ];
+
   postInstall = ''
     install -Dm555 ${../scripts/monograph-autostart.sh} \
       $out/bin/monograph-autostart
