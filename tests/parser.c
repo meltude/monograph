@@ -15,6 +15,12 @@ static void binding_regression(void)
 	assert(config.nkeybinds == 61 && config.nbuttons == 3);
 	assert(!strcmp(config.input.xkb_layout, "us"));
 	assert(config.appearance.gaps == 0);
+	/* "logo" is the Super/Windows modifier; it must parse to Mod4/LOGO. */
+	assert(parse_modifier("logo") == WLR_MODIFIER_LOGO);
+	assert(parse_modifier("shift") == WLR_MODIFIER_SHIFT);
+	assert(parse_modifier("mod") == 0);
+	assert(config.keybinds[0].mods == WLR_MODIFIER_LOGO);
+	assert(config.keybinds[0].key == XKB_KEY_Return);
 	for (int i = 0; i < config.nkeybinds; i++)
 		assert(!config.keybinds[i].command && config.keybinds[i].lua_ref != LUA_NOREF);
 	char path[] = "/tmp/mono-bindings-test-XXXXXX";

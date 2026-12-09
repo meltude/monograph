@@ -106,6 +106,7 @@ monograph.autostart("mako")
   `1 << 0` is tag 1. `monitor` is zero-based; `-1` keeps selected monitor.
 - Button modifiers: `shift`, `ctrl`, `alt`, `logo`, `mod2`, `mod3`, `mod5`.
   Button values: `left`, `middle`, `right`, numeric Linux input code string.
+- `logo` is the Super/Windows key. It is not named `mod` or `super`.
 - Autostart runs through `/bin/sh -c`, in order, after socket/backend startup. Reload
   runs only commands added since the previous config; existing ones never rerun.
   When monograph exits, it stops the programs it autostarted, so daemons such as

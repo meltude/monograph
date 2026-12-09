@@ -76,15 +76,26 @@ Supported modifier names:
 shift ctrl alt logo mod2 mod3 mod5
 ```
 
+`logo` is the Super/Windows key. There is no `mod` alias: `monograph.bind("mod+t", ...)`
+is rejected, while `monograph.bind("logo+t", ...)` binds Super+T.
+
 ## Binding Does Nothing
 
 Check these points:
 
 - callback uses supported action from [Actions](actions.md)
+- the modifier is spelled `logo` (Super), not `mod` or `super`
 - action arguments are strings
 - modifier combination matches active keyboard state
 - program used by `spawn` exists in `PATH`
 - binding was not replaced by another identical binding earlier in config
+- the compositor loaded the file you edited: startup prints
+  `monograph config: loading '<path>'`
+
+If a NixOS module manages the configuration, it uses
+`/etc/monograph/config.lua`. A stale `~/.config/monograph/config.lua` otherwise
+takes precedence and hides module changes; the module's default session passes
+`-c /etc/monograph/config.lua` so the generated file wins.
 
 Run monograph with debug logging:
 

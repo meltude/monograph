@@ -43,6 +43,13 @@ Run the package directly:
 nix run .
 ```
 
+Test the module-generated configuration without installing it:
+
+```sh
+cfg=$(nix build .#example-config --no-link --print-out-paths)
+nix run . -- -c "$cfg"
+```
+
 #### NixOS module
 
 This flake provides a NixOS module; it does not provide Home Manager configuration.
@@ -56,6 +63,7 @@ This flake provides a NixOS module; it does not provide Home Manager configurati
     gaps = 0;
     innerBorderPx = 2;
     outerBorderPx = 2;
+    terminal = "foot";
     autostart = [ "waybar" ];
 
     extraConfig = ''
@@ -65,10 +73,32 @@ This flake provides a NixOS module; it does not provide Home Manager configurati
 }
 ```
 
-The module generates `/etc/monograph/config.lua`. It also installs `monograph`,
-`monoctl`, and `monograph-autostart`, and registers Monograph as a Wayland
-session. Available NixOS options include appearance, animations, input/XKB,
-monitor rules, window rules, and arbitrary `extraConfig` Lua.
+The `logo` modifier means the Super/Windows key. The module generates the
+standard bindings by default (`defaultBindings = true`), so `logo+T` opens the
+terminal, and `logo+1`..`logo+9`, `logo+h/j/k/l`, and similar work out of the
+box. Set `terminal` and `launcher` to match your programs.
+
+The module generates `/etc/monograph/config.lua` and starts the session with
+`-c /etc/monograph/config.lua` (`useSystemConfig = true`), so this configuration
+takes precedence over a user file. Set `useSystemConfig = false` to let
+`~/.config/monograph/config.lua` win instead.
+
+The module also installs `monograph`, `monoctl`, and `monograph-autostart`, and
+registers Monograph as a Wayland session. Available NixOS options include
+appearance, animations, input/XKB, monitor rules, window rules, and arbitrary
+`extraConfig` Lua.
+
+#### Test VM
+
+A ready-to-boot VM lives in [`nix/test/configuration.nix`](nix/test/configuration.nix).
+It autologins as `tester` and starts Monograph on tty1:
+
+```sh
+nix build .#nixosConfigurations.monograph-vm.config.system.build.vm
+./result/bin/run-monograph-test-vm
+```
+
+See [nix/test/README.md](nix/test/README.md) for requirements and customization.
 
 ### Other Systems
 
