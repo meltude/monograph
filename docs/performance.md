@@ -24,7 +24,7 @@ changes, and explicit restoration invalidate the render cache. Workspace clippin
 uses the full transform path. Viewport and rotation/flip regression tests remain
 part of `make check`.
 
-Live testing also exposed a `monomsg` completion race: flushing a setter and
+Live testing also exposed a `monoctl` completion race: flushing a setter and
 immediately closing its connection could lose the request. Setters now send
 once and wait for a server roundtrip before returning.
 
@@ -67,8 +67,8 @@ make release
 
 Release output:
 
-- `build/release/mono` and `build/release/mono.debug`
-- `tools/monomsg/build/release/monomsg` and `monomsg.debug`
+- `build/release/monograph` and `build/release/monograph.debug`
+- `tools/monoctl/build/release/monoctl` and `monoctl.debug`
 
 The regular build retains debug information. Release generation is repeatable
 and preserves the unstripped binaries. Install the stripped release with:
@@ -77,7 +77,7 @@ and preserves the unstripped binaries. Install the stripped release with:
 sudo make install-release
 ```
 
-Then restart mono to use the installed binary. `DESTDIR` and `PREFIX` work for
+Then restart Monograph to use the installed binary. `DESTDIR` and `PREFIX` work for
 both installation targets. Keep the `.debug` files when debugging a release.
 Use a fresh build directory or `make clean` when changing compiler flags.
 

@@ -60,7 +60,7 @@ typedef struct {
 static void
 lua_log_error(lua_State *L, const char *context)
 {
-	fprintf(stderr, "mono config [%s]: %s\n",
+	fprintf(stderr, "monograph config [%s]: %s\n",
 	        context, lua_tostring(L, -1));
 	lua_pop(L, 1);
 }
@@ -93,7 +93,7 @@ lua_get_int(lua_State *L, const char *key, int def)
 		if (n >= INT_MIN && n <= INT_MAX)
 			val = (int)n;
 		else
-			fprintf(stderr, "mono config: '%s' out of range, using %d\n",
+			fprintf(stderr, "monograph config: '%s' out of range, using %d\n",
 			        key, def);
 	}
 	lua_pop(L, 1);
@@ -107,7 +107,7 @@ lua_get_size(lua_State *L, const char *key, unsigned int def)
 {
 	int val = lua_get_int(L, key, (int)def);
 	if (val < 0) {
-		fprintf(stderr, "mono config: '%s' must not be negative, using %u\n",
+		fprintf(stderr, "monograph config: '%s' must not be negative, using %u\n",
 		        key, def);
 		return def;
 	}
@@ -162,7 +162,7 @@ lua_get_color(lua_State *L, const char *key, float out[4],
 		uint32_t v = (uint32_t)strtoul(str + 1, NULL, 16);
 		parse_color_hex(len == 6 ? v << 8 | 0xFF : v, out);
 	} else if (!lua_isnil(L, -1)) {
-		fprintf(stderr, "mono config: bad color for '%s', expected "
+		fprintf(stderr, "monograph config: bad color for '%s', expected "
 		        "0xRRGGBBAA or \"#RRGGBB[AA]\", using default\n", key);
 	}
 	lua_pop(L, 1);
@@ -206,7 +206,7 @@ lua_get_mods(lua_State *L, uint32_t *mods)
 				const char *name = lua_tostring(L, -1);
 				uint32_t mod = parse_modifier(name);
 				if (!mod) {
-					fprintf(stderr, "mono config: unknown modifier '%s', skipping bind\n",
+					fprintf(stderr, "monograph config: unknown modifier '%s', skipping bind\n",
 					        name);
 					ok = 0;
 				}
@@ -226,7 +226,7 @@ parse_appearance(lua_State *L, CfgAppearance *a)
 {
 	lua_getglobal(L, "appearance");
 	if (!lua_istable(L, -1)) {
-		fprintf(stderr, "mono config: 'appearance' table missing' \n");
+		fprintf(stderr, "monograph config: 'appearance' table missing' \n");
 		lua_pop(L, 1);
 		/* defaults */
 		a->inner_border_px = 1;
@@ -273,7 +273,7 @@ parse_animations(lua_State *L, CfgAnimations *an)
 		an->enabled = lua_get_bool(L, "enabled", true);
 		an->speed   = lua_get_double(L, "speed", 1.0);
 		if (an->speed <= 0) {
-			fprintf(stderr, "mono config: animations.speed must be positive, using 1\n");
+			fprintf(stderr, "monograph config: animations.speed must be positive, using 1\n");
 			an->speed = 1.0;
 		}
 	}
@@ -285,24 +285,26 @@ parse_input(lua_State *L, CfgInput *inp)
 {
 	lua_getglobal(L, "input");
 	if (!lua_istable(L, -1)) {
-		fprintf(stderr, "mono config: 'input' table missing, "
+		fprintf(stderr, "monograph config: 'input' table missing, "
 		        "using defaults. You'll feel the repeat delay.\n");
 		lua_pop(L, 1);
 		inp->repeat_rate  = 50;
 		inp->repeat_delay = 150;
 		inp->tap_to_click = true;
 		inp->accel_profile = LIBINPUT_CONFIG_ACCEL_PROFILE_ADAPTIVE;
+		inp->xkb_rules[0] = inp->xkb_model[0] = inp->xkb_layout[0] = '\0';
+		inp->xkb_variant[0] = inp->xkb_options[0] = '\0';
 		return;
 	}
 
 	inp->repeat_rate            = lua_get_int (L, "repeat_rate",            50);
 	inp->repeat_delay           = lua_get_int (L, "repeat_delay",           150);
 	if (inp->repeat_rate < 1) {
-		fprintf(stderr, "mono config: repeat_rate must be positive, using 50\n");
+		fprintf(stderr, "monograph config: repeat_rate must be positive, using 50\n");
 		inp->repeat_rate = 50;
 	}
 	if (inp->repeat_delay < 0) {
-		fprintf(stderr, "mono config: repeat_delay must not be negative, using 150\n");
+		fprintf(stderr, "monograph config: repeat_delay must not be negative, using 150\n");
 		inp->repeat_delay = 150;
 	}
 	inp->tap_to_click           = lua_get_bool(L, "tap_to_click",           true);
@@ -313,6 +315,12 @@ parse_input(lua_State *L, CfgInput *inp)
 	inp->left_handed            = lua_get_bool(L, "left_handed",            false);
 	inp->middle_button_emulation= lua_get_bool(L, "middle_button_emulation",false);
 	inp->accel_speed            = lua_get_double(L, "accel_speed",          0.0);
+
+	lua_get_string(L, "xkb_rules", inp->xkb_rules, sizeof(inp->xkb_rules));
+	lua_get_string(L, "xkb_model", inp->xkb_model, sizeof(inp->xkb_model));
+	lua_get_string(L, "xkb_layout", inp->xkb_layout, sizeof(inp->xkb_layout));
+	lua_get_string(L, "xkb_variant", inp->xkb_variant, sizeof(inp->xkb_variant));
+	lua_get_string(L, "xkb_options", inp->xkb_options, sizeof(inp->xkb_options));
 
 	char scratch[CFG_MAX_STRLEN] = {0};
 
@@ -501,7 +509,7 @@ parse_keybinds(lua_State *L, Config *cfg)
 		lua_get_string(L, "key", keyname, sizeof(keyname));
 		kb.key = xkb_keysym_from_name(keyname, XKB_KEYSYM_CASE_INSENSITIVE);
 		if (kb.key == XKB_KEY_NoSymbol) {
-			fprintf(stderr, "mono config: unknown key '%s', skipping bind\n", keyname);
+			fprintf(stderr, "monograph config: unknown key '%s', skipping bind\n", keyname);
 			lua_pop(L, 1);
 			continue;
 		}
@@ -584,13 +592,101 @@ config_get_path(char *buf, size_t bufsz)
 {
 	const char *xdg = getenv("XDG_CONFIG_HOME");
 	if (xdg && *xdg)
-		snprintf(buf, bufsz, "%s/mono/config.lua", xdg);
+		snprintf(buf, bufsz, "%s/monograph/config.lua", xdg);
 	else {
 		const char *home = getenv("HOME");
 		if (!home) home = "/root"; /* you're probably root, aren't you */
-		snprintf(buf, bufsz, "%s/.config/mono/config.lua", home);
+		snprintf(buf, bufsz, "%s/.config/monograph/config.lua", home);
 	}
 	return buf;
+}
+
+char *
+config_resolve_path(char *buf, size_t bufsz)
+{
+	char user[1024];
+	config_get_path(user, sizeof(user));
+	if (access(user, R_OK) == 0) {
+		snprintf(buf, bufsz, "%s", user);
+		return buf;
+	}
+
+	/* Backward-compatible legacy location. */
+	const char *xdg = getenv("XDG_CONFIG_HOME");
+	const char *home = getenv("HOME");
+	char legacy[1024];
+	if (xdg && *xdg)
+		snprintf(legacy, sizeof(legacy), "%s/mono/config.lua", xdg);
+	else {
+		if (!home) home = "/root";
+		snprintf(legacy, sizeof(legacy), "%s/.config/mono/config.lua", home);
+	}
+	if (access(legacy, R_OK) == 0) {
+		snprintf(buf, bufsz, "%s", legacy);
+		return buf;
+	}
+
+	const char *system_path = "/etc/monograph/config.lua";
+	if (access(system_path, R_OK) == 0) {
+		snprintf(buf, bufsz, "%s", system_path);
+		return buf;
+	}
+
+	/* Nix and staged installations keep the fallback beside PREFIX, not at
+	 * /etc. Resolve it from /proc/self/exe as .../bin/../etc/monograph/config.lua. */
+	char executable[PATH_MAX];
+	ssize_t length = readlink("/proc/self/exe", executable, sizeof(executable) - 1);
+	if (length > 0) {
+		executable[length] = '\0';
+		char *slash = strrchr(executable, '/');
+		if (slash) {
+			*slash = '\0';
+			char packaged[PATH_MAX];
+			static const char packaged_suffix[] = "/../etc/monograph/config.lua";
+			size_t directory_length = (size_t)(slash - executable);
+			if (directory_length + sizeof(packaged_suffix) <= sizeof(packaged)) {
+				memcpy(packaged, executable, directory_length);
+				memcpy(packaged + directory_length, packaged_suffix,
+				       sizeof(packaged_suffix));
+			} else {
+				packaged[0] = '\0';
+			}
+			if (packaged[0] && access(packaged, R_OK) == 0) {
+				snprintf(buf, bufsz, "%s", packaged);
+				return buf;
+			}
+		}
+	}
+
+	/* Preserve the useful missing-user-config diagnostic when no fallback exists. */
+	snprintf(buf, bufsz, "%s", user);
+	return buf;
+}
+
+struct xkb_keymap *
+config_compile_keyboard_keymap(const CfgInput *input)
+{
+	struct xkb_context *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+	if (!context)
+		return NULL;
+
+	struct xkb_rule_names names = {0};
+	if (input->xkb_rules[0]) names.rules = input->xkb_rules;
+	if (input->xkb_model[0]) names.model = input->xkb_model;
+	if (input->xkb_layout[0]) names.layout = input->xkb_layout;
+	if (input->xkb_variant[0]) names.variant = input->xkb_variant;
+	if (input->xkb_options[0]) names.options = input->xkb_options;
+
+	struct xkb_keymap *keymap = xkb_keymap_new_from_names(
+		context, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
+	if (!keymap && names.layout) {
+		fprintf(stderr, "monograph: failed to compile XKB keymap layout='%s', variant='%s'; using default layout\n",
+			input->xkb_layout, input->xkb_variant);
+		keymap = xkb_keymap_new_from_names(
+			context, &(struct xkb_rule_names){0}, XKB_KEYMAP_COMPILE_NO_FLAGS);
+	}
+	xkb_context_unref(context);
+	return keymap;
 }
 
 static int
@@ -600,7 +696,7 @@ l_mono_bind(lua_State *L)
 		return 0;
 	Config *cfg = g_loading_cfg;
 	if (cfg->nkeybinds >= CFG_MAX_KEYBINDS) {
-		fprintf(stderr, "mono config: too many keybinds, skipping mono.bind\n");
+		fprintf(stderr, "monograph config: too many keybinds, skipping mono.bind\n");
 		return 0;
 	}
 
@@ -638,7 +734,7 @@ l_mono_bind(lua_State *L)
 
 	kb->key = xkb_keysym_from_name(last, XKB_KEYSYM_CASE_INSENSITIVE);
 	if (kb->key == XKB_KEY_NoSymbol) {
-		fprintf(stderr, "mono config: unknown key '%s' in mono.bind, skipping\n", last);
+		fprintf(stderr, "monograph config: unknown key '%s' in mono.bind, skipping\n", last);
 		return 0;
 	}
 
@@ -814,6 +910,8 @@ register_mono_api(lua_State *L)
 	register_mono_action(L, "move_center", "movecenter");
 	register_mono_action(L, "vt", "chvt");
 	lua_setglobal(L, "mono");
+	lua_getglobal(L, "mono");
+	lua_setglobal(L, "monograph");
 }
 
 int
@@ -828,7 +926,7 @@ config_load(const char *path, Config *out)
 
 	L = luaL_newstate();
 	if (!L) {
-		fprintf(stderr, "mono config: failed to create Lua state. "
+		fprintf(stderr, "monograph config: failed to create Lua state. "
 		        "Truly rock bottom.\n");
 		return -1;
 	}
@@ -869,7 +967,7 @@ config_load(const char *path, Config *out)
 	parse_rules     (L, cfg);
 	parse_monitors  (L, cfg);
 	if (!parse_keybinds(L, cfg) || !parse_buttons(L, cfg)) {
-		fprintf(stderr, "mono config: out of memory parsing bindings\n");
+		fprintf(stderr, "monograph config: out of memory parsing bindings\n");
 		goto failed;
 	}
 	parse_autostart (L, cfg);
@@ -953,19 +1051,19 @@ config_autostart_run(const CfgAutostart *cmds, int n)
 	autostart_prune();
 	AutostartGroup *group = malloc(sizeof(*group));
 	if (!group) {
-		perror("mono autostart: malloc");
+		perror("monograph autostart: malloc");
 		return;
 	}
 	int ready[2];
 	if (pipe(ready) < 0) {
-		perror("mono autostart: pipe");
+		perror("monograph autostart: pipe");
 		free(group);
 		return;
 	}
 
 	pid_t pid = fork();
 	if (pid < 0) {
-		perror("mono autostart: fork");
+		perror("monograph autostart: fork");
 		close(ready[0]);
 		close(ready[1]);
 		free(group);
@@ -1008,13 +1106,13 @@ config_autostart_run(const CfgAutostart *cmds, int n)
 
 		pid_t cpid = fork();
 		if (cpid < 0) {
-			fprintf(stderr, "mono autostart: fork for '%s': %s\n",
+			fprintf(stderr, "monograph autostart: fork for '%s': %s\n",
 			        cmd, strerror(errno));
 			continue;
 		}
 		if (cpid == 0) {
 			execl("/bin/sh", "sh", "-c", cmd, NULL);
-			fprintf(stderr, "mono autostart: exec '%s': %s\n",
+			fprintf(stderr, "monograph autostart: exec '%s': %s\n",
 			        cmd, strerror(errno));
 			_exit(1);
 		}
@@ -1037,7 +1135,7 @@ config_autostart_run(const CfgAutostart *cmds, int n)
 			if (r == cpid) {
 				done = 1;
 				if (WIFEXITED(status) && WEXITSTATUS(status) != 0)
-					fprintf(stderr, "mono autostart: '%s' exited with status %d\n",
+					fprintf(stderr, "monograph autostart: '%s' exited with status %d\n",
 					        cmd, WEXITSTATUS(status));
 			} else {
 				clock_gettime(CLOCK_MONOTONIC, &now);
@@ -1100,7 +1198,7 @@ watch_dispatch(int fd, uint32_t mask, void *data)
 	ssize_t len = read(fd, buf, sizeof(buf));
 	if (len < 0) {
 		if (errno != EAGAIN)
-			perror("mono config: inotify read");
+			perror("monograph config: inotify read");
 		return 0;
 	}
 
@@ -1117,7 +1215,7 @@ watch_dispatch(int fd, uint32_t mask, void *data)
 			if (ev->wd == ws->target_wd)
 				ws->target_wd = -1;
 			if (ev->wd == ws->dir_wd) {
-				fprintf(stderr, "mono config: config directory removed, hot reload stopped\n");
+				fprintf(stderr, "monograph config: config directory removed, hot reload stopped\n");
 				ws->dir_wd = -1;
 			}
 			continue;
@@ -1142,11 +1240,11 @@ watch_dispatch(int fd, uint32_t mask, void *data)
 	if (!fresh) return 0;
 
 	if (config_load(ws->path, fresh) == 0) {
-		fprintf(stderr, "mono config: reloaded '%s'\n", ws->path);
+		fprintf(stderr, "monograph config: reloaded '%s'\n", ws->path);
 		if (ws->cb)
 			ws->cb(fresh, ws->userdata);
 	} else {
-		fprintf(stderr, "mono config: reload failed, keeping old config. "
+		fprintf(stderr, "monograph config: reload failed, keeping old config. "
 		        "Story of my life.\n");
 	}
 
@@ -1164,7 +1262,7 @@ config_watch_start(struct wl_event_loop *loop, const char *path,
 
 	ws->inotify_fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
 	if (ws->inotify_fd < 0) {
-		perror("mono config: inotify_init1");
+		perror("monograph config: inotify_init1");
 		free(ws);
 		return NULL;
 	}
@@ -1187,7 +1285,7 @@ config_watch_start(struct wl_event_loop *loop, const char *path,
 	ws->dir_wd = inotify_add_watch(ws->inotify_fd, dir,
 	                               IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE);
 	if (ws->dir_wd < 0) {
-		perror("mono config: inotify_add_watch");
+		perror("monograph config: inotify_add_watch");
 		close(ws->inotify_fd);
 		free(ws);
 		return NULL;
@@ -1203,7 +1301,7 @@ config_watch_start(struct wl_event_loop *loop, const char *path,
 	);
 
 	if (!src) {
-		fprintf(stderr, "mono config: failed to add inotify to event loop. "
+		fprintf(stderr, "monograph config: failed to add inotify to event loop. "
 		        "Classic.\n");
 		close(ws->inotify_fd);
 		free(ws);
@@ -1211,7 +1309,7 @@ config_watch_start(struct wl_event_loop *loop, const char *path,
 	}
 
 	ws->event_src = src;
-	fprintf(stderr, "mono config: watching '%s'\n", path);
+	fprintf(stderr, "monograph config: watching '%s'\n", path);
 	return (struct wl_event_source *)ws;
 }
 

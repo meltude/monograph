@@ -1,17 +1,18 @@
 # Configuration
 
-mono uses Lua 5.4. Default path:
+monograph uses Lua 5.4. Default path:
 
 ```text
-~/.config/mono/config.lua
+~/.config/monograph/config.lua
 ```
 
-Use `mono -c path/to/config.lua` for another file. Start from
-[`examples/config.lua`](../examples/config.lua).
+Use `monograph -c path/to/config.lua` for another file. Start from
+[`examples/config.lua`](../examples/config.lua). If no user configuration is
+readable, monograph falls back to `/etc/monograph/config.lua`.
 
 ## Configuration Style
 
-Use Lua as Lua: variables, functions, loops, modules, conditionals. `mono.config`
+Use Lua as Lua: variables, functions, loops, modules, conditionals. `monograph.config`
 sets base options; builders append ordered rules, monitor rules, buttons, and
 startup commands. Existing global-table configuration remains supported.
 
@@ -19,7 +20,7 @@ startup commands. Existing global-table configuration remains supported.
 local terminal = os.getenv("TERMINAL") or "foot"
 local tag = function(n) return 1 << (n - 1) end
 
-mono.config {
+monograph.config {
 	sloppy_focus = true,
 	bypass_surface_visibility = false,
 	log_level = "error",
@@ -39,15 +40,15 @@ mono.config {
 	},
 }
 
-mono.monitor { name = "eDP-1", layout = "dwindle", scale = 2, x = 0, y = 0 }
-mono.monitor { name = nil, layout = "dwindle", scale = 1, x = -1, y = -1 }
-mono.rule { app_id = "org.gimp.GIMP", floating = true, monitor = -1 }
-mono.autostart("waybar")
-mono.bind("logo+1", mono.view(tag(1)))
-mono.bind("logo+return", mono.spawn(terminal))
+monograph.monitor { name = "eDP-1", layout = "dwindle", scale = 2, x = 0, y = 0 }
+monograph.monitor { name = nil, layout = "dwindle", scale = 1, x = -1, y = -1 }
+monograph.rule { app_id = "org.gimp.GIMP", floating = true, monitor = -1 }
+monograph.autostart("waybar")
+monograph.bind("logo+1", monograph.view(tag(1)))
+monograph.bind("logo+return", monograph.spawn(terminal))
 ```
 
-`mono.config` accepts `sloppy_focus`, `bypass_surface_visibility`, `log_level`,
+`monograph.config` accepts `sloppy_focus`, `bypass_surface_visibility`, `log_level`,
 `appearance`, `animations`, `input`, `rules`, `monitors`, `keybinds`, `buttons`, and
 `autostart`. Omitted fields keep their existing Lua global value/default.
 
@@ -60,6 +61,10 @@ mono.bind("logo+return", mono.spawn(terminal))
 - `appearance.smart_gaps = true`: removes gaps with one tiled window.
 - Input strings: `scroll_method` is `"2fg"`, `"edge"`, `"button"`; `click_method`
   is `"button_areas"` or `"clickfinger"`; `accel_profile` is `"adaptive"` or `"flat"`.
+- Keyboard layout fields: `xkb_layout`, `xkb_variant`, `xkb_options`, `xkb_model`,
+  and `xkb_rules`. For example, use `xkb_layout = "us,ru"` and
+  `xkb_options = "grp:alt_shift_toggle"`. Layout and variant lists are comma-separated.
+  An invalid layout falls back to the system default keymap.
 
 Input values apply when a device appears and again on every config reload.
 
@@ -89,10 +94,10 @@ monitor. Both settings reload live.
 ## Ordered Builders
 
 ```lua
-mono.monitor { name = "HDMI-A-1", layout = "><>", scale = 1, x = -1, y = -1 }
-mono.rule { app_id = "firefox", tags = 1 << 1, floating = false, monitor = 0 }
-mono.button { mods = { "logo" }, button = "left", action = "moveresize", args = { "move" } }
-mono.autostart("mako")
+monograph.monitor { name = "HDMI-A-1", layout = "><>", scale = 1, x = -1, y = -1 }
+monograph.rule { app_id = "firefox", tags = 1 << 1, floating = false, monitor = 0 }
+monograph.button { mods = { "logo" }, button = "left", action = "moveresize", args = { "move" } }
+monograph.autostart("mako")
 ```
 
 - Monitor rules: first matching output-name substring wins; `name=nil` matches all.
@@ -103,7 +108,7 @@ mono.autostart("mako")
   Button values: `left`, `middle`, `right`, numeric Linux input code string.
 - Autostart runs through `/bin/sh -c`, in order, after socket/backend startup. Reload
   runs only commands added since the previous config; existing ones never rerun.
-  When mono exits, it stops the programs it autostarted, so daemons such as
+  When monograph exits, it stops the programs it autostarted, so daemons such as
   `pipewire` do not linger into the next login. Programs that detach into
   their own session are left alone.
 
@@ -112,16 +117,16 @@ Builders create their target array if absent. C parser limits still apply: 64 ru
 
 ## Bindings / Actions
 
-`mono.bind(combo, callback)` accepts ordinary callbacks and action factories:
+`monograph.bind(combo, callback)` accepts ordinary callbacks and action factories:
 
 ```lua
-mono.bind("logo+f", mono.toggle_fullscreen())
-mono.bind("logo+h", mono.focus("left"))
-mono.bind("logo+shift+l", mono.swap("right"))
-mono.bind("logo+space", mono.spawn("wofi", "--show", "drun"))
+monograph.bind("logo+f", monograph.toggle_fullscreen())
+monograph.bind("logo+h", monograph.focus("left"))
+monograph.bind("logo+shift+l", monograph.swap("right"))
+monograph.bind("logo+space", monograph.spawn("wofi", "--show", "drun"))
 
-mono.bind("logo+shift+return", function()
-	mono.action("spawn", os.getenv("TERMINAL") or "foot")
+monograph.bind("logo+shift+return", function()
+	monograph.action("spawn", os.getenv("TERMINAL") or "foot")
 end)
 ```
 
@@ -131,7 +136,7 @@ Factories: `spawn`, `kill_client`, `toggle_floating`, `toggle_fullscreen`,
 `move_resize`, `move_center`, `vt`.
 
 Factory arguments become action strings; numbers are converted to strings. Use
-`mono.action(name, ...)` inside callbacks for dynamic behavior. Binding combos are
+`monograph.action(name, ...)` inside callbacks for dynamic behavior. Binding combos are
 `modifier+...+XKB-keysym`, case-insensitive. See [Actions](actions.md) for action
 arguments.
 
@@ -142,7 +147,7 @@ Global tables remain valid and can coexist with the builder API:
 ```lua
 appearance = { gaps = 10 }
 rules = { { app_id = "foot", floating = true } }
-mono.bind("logo+return", function() mono.action("spawn", "foot") end)
+monograph.bind("logo+return", function() monograph.action("spawn", "foot") end)
 ```
 
 Do not define a builder-managed list globally *after* appending builders: replacing
@@ -152,17 +157,17 @@ Do not define a builder-managed list globally *after* appending builders: replac
 
 ```lua
 local base = os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")
-package.path = base .. "/mono/?.lua;" .. package.path
+package.path = base .. "/monograph/?.lua;" .. package.path
 require("settings.appearance")
 require("bindings.keys")
 ```
 
-Modules share globals and the `mono` API. Define base tables before modules that
+Modules share globals and the `monograph` API. Define base tables before modules that
 append builders.
 
 ## Hot Reload
 
-mono watches the active config with inotify. Valid reload replaces runtime config
+monograph watches the active config with inotify. Valid reload replaces runtime config
 and callbacks; errors retain the prior config. Everything applies without a restart:
 
 - bindings, mouse bindings, rules for new windows, and later action reads

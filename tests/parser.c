@@ -13,6 +13,7 @@ static void binding_regression(void)
 	Config config = {0};
 	assert(!config_load("examples/config.lua", &config));
 	assert(config.nkeybinds == 61 && config.nbuttons == 3);
+	assert(!strcmp(config.input.xkb_layout, "us"));
 	for (int i = 0; i < config.nkeybinds; i++)
 		assert(!config.keybinds[i].command && config.keybinds[i].lua_ref != LUA_NOREF);
 	char path[] = "/tmp/mono-bindings-test-XXXXXX";
@@ -31,10 +32,13 @@ static void binding_regression(void)
 	assert(!strcmp(dispatched_action, "spawn"));
 	file = fopen(path, "w");
 	assert(file);
-	fputs("appearance={};input={};keybinds={{mods={'logo'},key='a',action='spawn',"
+	fputs("appearance={};input={xkb_layout='us,dvorak',xkb_variant='dvorak',xkb_options='grp:alt_shift_toggle'};keybinds={{mods={'logo'},key='a',action='spawn',"
 		"args={'sh','-c','echo test'}}};buttons={{mods={},button='left',action='togglegaps'}}", file);
 	fclose(file);
 	assert(!config_load(path, &config));
+	assert(!strcmp(config.input.xkb_layout, "us,dvorak"));
+	assert(!strcmp(config.input.xkb_variant, "dvorak"));
+	assert(!strcmp(config.input.xkb_options, "grp:alt_shift_toggle"));
 	assert(config.nkeybinds == 1 && config.nbuttons == 1);
 	assert(config.keybinds[0].command->nargs == 3);
 	assert(!strcmp(config.keybinds[0].command->args[2], "echo test"));

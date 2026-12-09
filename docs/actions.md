@@ -1,10 +1,10 @@
 # Actions
 
-`mono.action()` invokes compositor behavior from a Lua callback:
+`monograph.action()` invokes compositor behavior from a Lua callback:
 
 ```lua
-mono.bind("logo+f", function()
-	mono.action("togglefullscreen")
+monograph.bind("logo+f", function()
+	monograph.action("togglefullscreen")
 end)
 ```
 
@@ -19,9 +19,9 @@ Start a program. Each argument becomes one `argv` item; no shell expansion
 occurs unless you explicitly start a shell.
 
 ```lua
-mono.action("spawn", "foot")
-mono.action("spawn", "wofi", "--show", "drun")
-mono.action("spawn", "sh", "-c", "grim - | wl-copy")
+monograph.action("spawn", "foot")
+monograph.action("spawn", "wofi", "--show", "drun")
+monograph.action("spawn", "sh", "-c", "grim - | wl-copy")
 ```
 
 ### `killclient`
@@ -29,7 +29,7 @@ mono.action("spawn", "sh", "-c", "grim - | wl-copy")
 Ask focused client to close.
 
 ```lua
-mono.action("killclient")
+monograph.action("killclient")
 ```
 
 ### `quit`
@@ -37,7 +37,7 @@ mono.action("killclient")
 Terminate compositor cleanly.
 
 ```lua
-mono.action("quit")
+monograph.action("quit")
 ```
 
 ### `chvt`
@@ -45,7 +45,7 @@ mono.action("quit")
 Switch Linux virtual terminal. Requires direct DRM session.
 
 ```lua
-mono.action("chvt", "2")
+monograph.action("chvt", "2")
 ```
 
 ## Window State
@@ -55,7 +55,7 @@ mono.action("chvt", "2")
 Toggle focused window between tiled and floating state.
 
 ```lua
-mono.action("togglefloating")
+monograph.action("togglefloating")
 ```
 
 ### `togglefullscreen`
@@ -63,7 +63,7 @@ mono.action("togglefloating")
 Toggle focused window fullscreen.
 
 ```lua
-mono.action("togglefullscreen")
+monograph.action("togglefullscreen")
 ```
 
 ### `movecenter`
@@ -71,7 +71,7 @@ mono.action("togglefullscreen")
 Center focused floating window on selected monitor. Tiled windows are ignored.
 
 ```lua
-mono.action("movecenter")
+monograph.action("movecenter")
 ```
 
 ### `moveresize`
@@ -79,8 +79,8 @@ mono.action("movecenter")
 Begin interactive mouse move or resize for window under pointer.
 
 ```lua
-mono.action("moveresize", "move")
-mono.action("moveresize", "resize")
+monograph.action("moveresize", "move")
+monograph.action("moveresize", "resize")
 ```
 
 Normally used from `buttons`, because operation follows pointer until button
@@ -93,7 +93,7 @@ release.
 Enable or disable configured gaps on selected monitor.
 
 ```lua
-mono.action("togglegaps")
+monograph.action("togglegaps")
 ```
 
 ### `setlayout`
@@ -104,8 +104,8 @@ Select layout by zero-based compiled layout index:
 - `1`: dwindle (`"[T]"`)
 
 ```lua
-mono.action("setlayout", "0")
-mono.action("setlayout", "1")
+monograph.action("setlayout", "0")
+monograph.action("setlayout", "1")
 ```
 
 Omitting index toggles between selected monitor's two layout slots.
@@ -115,10 +115,10 @@ Omitting index toggles between selected monitor's two layout slots.
 Focus tiled window nearest given direction.
 
 ```lua
-mono.action("focusdir", "left")
-mono.action("focusdir", "right")
-mono.action("focusdir", "up")
-mono.action("focusdir", "down")
+monograph.action("focusdir", "left")
+monograph.action("focusdir", "right")
+monograph.action("focusdir", "up")
+monograph.action("focusdir", "down")
 ```
 
 ### `swapdir`
@@ -127,7 +127,7 @@ Move focused tiled window toward given direction by swapping/repositioning it
 inside dwindle tree.
 
 ```lua
-mono.action("swapdir", "left")
+monograph.action("swapdir", "left")
 ```
 
 Accepted directions match `focusdir`.
@@ -148,9 +148,9 @@ Show exact tag mask. String `"all"` shows all tags. Calling without argument
 returns to previous tag set.
 
 ```lua
-mono.action("view", "1")
-mono.action("view", "all")
-mono.action("view")
+monograph.action("view", "1")
+monograph.action("view", "all")
+monograph.action("view")
 ```
 
 ### `toggleview`
@@ -159,7 +159,7 @@ Add/remove tags in current view. Operation is ignored if it would leave no
 visible tags.
 
 ```lua
-mono.action("toggleview", "4")
+monograph.action("toggleview", "4")
 ```
 
 ### `tag`
@@ -167,7 +167,7 @@ mono.action("toggleview", "4")
 Move focused window to exact tag mask.
 
 ```lua
-mono.action("tag", "8")
+monograph.action("tag", "8")
 ```
 
 ### `toggletag`
@@ -176,7 +176,7 @@ Add/remove tags on focused window. Operation is ignored if it would leave
 window with no tags.
 
 ```lua
-mono.action("toggletag", "2")
+monograph.action("toggletag", "2")
 ```
 
 ### `viewshift`
@@ -184,8 +184,8 @@ mono.action("toggletag", "2")
 View next or previous tag relative to lowest active tag.
 
 ```lua
-mono.action("viewshift", "1")
-mono.action("viewshift", "-1")
+monograph.action("viewshift", "1")
+monograph.action("viewshift", "-1")
 ```
 
 ### `tagshift`
@@ -196,8 +196,8 @@ Sending a window to a hidden tag slides it toward the destination while staying
 on the current workspace. This also applies to `tag` and `toggletag`.
 
 ```lua
-mono.action("tagshift", "1")
-mono.action("tagshift", "-1")
+monograph.action("tagshift", "1")
+monograph.action("tagshift", "-1")
 ```
 
 ## Monitors
@@ -207,8 +207,8 @@ mono.action("tagshift", "-1")
 Focus monitor in horizontal direction.
 
 ```lua
-mono.action("focusmon", "left")
-mono.action("focusmon", "right")
+monograph.action("focusmon", "left")
+monograph.action("focusmon", "right")
 ```
 
 ### `tagmon`
@@ -216,8 +216,8 @@ mono.action("focusmon", "right")
 Send focused window to monitor in horizontal direction.
 
 ```lua
-mono.action("tagmon", "left")
-mono.action("tagmon", "right")
+monograph.action("tagmon", "left")
+monograph.action("tagmon", "right")
 ```
 
 ## Binding Loop Example
@@ -225,8 +225,8 @@ mono.action("tagmon", "right")
 ```lua
 local function bind_action(keys, action, ...)
 	local args = { ... }
-	mono.bind(keys, function()
-		mono.action(action, table.unpack(args))
+	monograph.bind(keys, function()
+		monograph.action(action, table.unpack(args))
 	end)
 end
 

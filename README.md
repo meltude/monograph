@@ -1,10 +1,10 @@
-# mono
+# monograph
 
 **Dwindle tiling, by default.**
 
 A lightweight Wayland compositor with cursor-aware dwindle tiling.
 
-mono keeps workspaces simple: tiled windows follow the dwindle layout, while
+Monograph keeps workspaces simple: tiled windows follow the dwindle layout, while
 floating windows and fullscreen views remain available.
 
 ## Features
@@ -17,7 +17,7 @@ floating windows and fullscreen views remain available.
 - Lua 5.4 configuration with callback-driven key bindings
 - Live config reload with previous config retained after Lua errors
 - Window rules, monitor rules, input settings, and ordered autostart
-- `monomsg` IPC client for scripts and status bars
+- `monoctl` IPC client for scripts and status bars
 - `ext-workspace-v1` integration
 - Layer shell, session lock, idle inhibition, screencopy, and output management
 - XWayland support
@@ -47,8 +47,8 @@ sudo make install
 Build output:
 
 ```text
-build/mono
-tools/monomsg/build/monomsg
+build/monograph
+tools/monoctl/build/monoctl
 ```
 
 Use `make release` and `sudo make install-release` for stripped binaries with
@@ -58,20 +58,20 @@ measurements.
 Install starter configuration:
 
 ```sh
-mkdir -p ~/.config/mono
-cp examples/config.lua ~/.config/mono/config.lua
+mkdir -p ~/.config/monograph
+cp examples/config.lua ~/.config/monograph/config.lua
 ```
 
-Review program names in config, then start mono from TTY or display manager:
+Review program names in config, then start Monograph from a TTY or display manager:
 
 ```sh
-mono
+monograph
 ```
 
 Use local build without installing:
 
 ```sh
-./build/mono -c ./examples/config.lua
+./build/monograph -c ./examples/config.lua
 ```
 
 ## Lua Configuration
@@ -79,8 +79,8 @@ Use local build without installing:
 Key bindings use callbacks:
 
 ```lua
-mono.bind("logo+return", function()
-	mono.action("spawn", "foot")
+monograph.bind("logo+return", function()
+	monograph.action("spawn", "foot")
 end)
 ```
 
@@ -97,15 +97,15 @@ See [Configuration](docs/configuration.md) and the commented
   first launch
 - [Configuration](docs/configuration.md): Lua options, callbacks, modules, hot
   reload
-- [Actions](docs/actions.md): supported `mono.action()` names and arguments
-- [monomsg IPC](docs/monomsg.md): query, watch, and change compositor state
+- [Actions](docs/actions.md): supported `monograph.action()` names and arguments
+- [monoctl IPC](docs/monoctl.md): query, watch, and change compositor state
 - [Troubleshooting](docs/troubleshooting.md): config, build, runtime, XWayland,
   IPC, and memory issues
 
 ## Command Line
 
 ```text
-mono [-v] [-d] [-s startup-command] [-c config-file]
+monograph [-v] [-d] [-s startup-command] [-c config-file]
 ```
 
 - `-c path`: use custom config
@@ -119,21 +119,21 @@ mono [-v] [-d] [-s startup-command] [-c config-file]
 config/             compiled layout defaults
 docs/               user documentation
 examples/           starter Lua configuration
-include/mono/       compositor headers and protocol integration
+include/mono/            compositor headers and protocol integration
 protocols/          Wayland protocol XML and generated bindings
 src/                compositor source
-tools/monomsg/      IPC command-line client
+tools/monoctl/      IPC command-line client
 build/              compositor build output
 ```
 
 ## Roadmap
 
-- [ ] Configurable keyboard layout/keymap
-- [ ] System config fallback at `/etc/mono/config.lua`
+- [x] Configurable keyboard layout/keymap
+- [x] System config fallback at `/etc/monograph/config.lua`
 
 ## Credits
 
-mono began from dwl-derived work and draws from
+Monograph began from dwl-derived work and draws from
 [dwl](https://codeberg.org/dwl/dwl), [dwm](https://dwm.suckless.org/),
 [MangoWM](https://github.com/mangowm/mango),
 [vxwm](https://codeberg.org/wh1tepearl/vxwm),

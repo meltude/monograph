@@ -1,11 +1,11 @@
 # Getting Started
 
-This guide covers building mono, installing a configuration, and starting the
+This guide covers building monograph, installing a configuration, and starting the
 compositor for the first time.
 
 ## Requirements
 
-mono currently targets Linux and wlroots 0.20. Required packages:
+monograph currently targets Linux and wlroots 0.20. Required packages:
 
 - a C11 compiler and `make`
 - `pkg-config`
@@ -31,8 +31,8 @@ make
 
 Build output stays in two directories:
 
-- `build/mono`: compositor
-- `tools/monomsg/build/monomsg`: IPC command-line client
+- `build/monograph`: compositor
+- `tools/monoctl/build/monoctl`: IPC command-line client
 
 For stripped release binaries with separate debug symbols, run `make release`.
 Install them with `sudo make install-release`. See [Performance](performance.md)
@@ -73,38 +73,39 @@ Override it when needed:
 sudo make PREFIX=/usr make install
 ```
 
-Installation adds `mono` and `monomsg` to `PREFIX/bin`. Example configuration
-files are installed under `/etc/mono`.
+Installation adds `monograph` and `monoctl` to `PREFIX/bin`. A fallback example
+configuration is installed under `/etc/monograph/config.lua`.
 
 ## Create User Configuration
 
-mono requires a readable Lua configuration. Install the provided starter:
+monograph requires a readable Lua configuration. Install the provided starter:
 
 ```sh
-mkdir -p ~/.config/mono
-cp examples/config.lua ~/.config/mono/config.lua
+mkdir -p ~/.config/monograph
+cp examples/config.lua ~/.config/monograph/config.lua
 ```
 
-When `XDG_CONFIG_HOME` is set, mono reads
-`$XDG_CONFIG_HOME/mono/config.lua`. Otherwise it reads
-`~/.config/mono/config.lua`.
+When `XDG_CONFIG_HOME` is set, monograph reads
+`$XDG_CONFIG_HOME/monograph/config.lua`. Otherwise it reads
+`~/.config/monograph/config.lua`. If neither user config exists, monograph falls back to
+`/etc/monograph/config.lua`.
 
 Choose a terminal and launcher that exist on your system before starting. The
 starter uses `foot`, `wofi`, `waybar`, and systemd environment import commands.
-Missing autostart programs print errors but do not prevent mono from running.
+Missing autostart programs print errors but do not prevent monograph from running.
 
-## Start mono
+## Start monograph
 
 From a TTY or display manager session:
 
 ```sh
-mono
+monograph
 ```
 
 When running the uninstalled build:
 
 ```sh
-./build/mono
+./build/monograph
 ```
 
 `XDG_RUNTIME_DIR` must exist. A normal login session usually provides it.
@@ -112,7 +113,7 @@ When running the uninstalled build:
 Available command-line options:
 
 ```text
-mono [-v] [-d] [-s startup-command] [-c config-file]
+monograph [-v] [-d] [-s startup-command] [-c config-file]
 ```
 
 - `-c path`: load another configuration file
@@ -123,7 +124,7 @@ mono [-v] [-d] [-s startup-command] [-c config-file]
 Example using a temporary configuration:
 
 ```sh
-./build/mono -c ./examples/config.lua
+./build/monograph -c ./examples/config.lua
 ```
 
 ## First Controls
@@ -137,7 +138,7 @@ include:
 - `logo+1` through `logo+9`: view tag
 - `logo+H/J/K/L`: focus by direction
 - `logo+C`: center a floating window
-- `logo+Shift+E`: exit mono
+- `logo+Shift+E`: exit monograph
 
 Read [Configuration](configuration.md) to customize these controls.
 
@@ -145,5 +146,5 @@ Read [Configuration](configuration.md) to customize these controls.
 
 - [Configuration](configuration.md)
 - [Actions](actions.md)
-- [monomsg IPC](monomsg.md)
+- [monoctl IPC](monoctl.md)
 - [Troubleshooting](troubleshooting.md)

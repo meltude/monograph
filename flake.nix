@@ -1,5 +1,5 @@
 {
-  description = "mono: tiled by default, infinite by choice";
+  description = "Monograph: dwindle tiling Wayland compositor";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -13,7 +13,7 @@
       in
       {
         packages.default = pkgs.stdenv.mkDerivation rec {
-          pname = "mono";
+          pname = "monograph";
           version = "0.1";
 
           src = self;
@@ -42,7 +42,7 @@
 
           postPatch = ''
             substituteInPlace Makefile \
-              --replace '$(DESTDIR)/etc/mono' '$(DESTDIR)$(PREFIX)/etc/mono'
+              --replace '$(DESTDIR)/etc/monograph' '$(DESTDIR)$(PREFIX)/etc/monograph'
           '';
 
           makeFlags = [ "PREFIX=${placeholder "out"}" ];
@@ -51,7 +51,7 @@
             description = "A lightweight Wayland compositor with dwindle tiling";
             license = with licenses; [ gpl3Only mit isc ];
             platforms = platforms.linux;
-            mainProgram = "mono";
+            mainProgram = "monograph";
           };
         };
 

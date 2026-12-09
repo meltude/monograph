@@ -1,38 +1,47 @@
 # Troubleshooting
 
-## mono Cannot Find Configuration
+## monograph Cannot Find Configuration
 
 Typical error:
 
 ```text
-failed to load config from '.../mono/config.lua'
+failed to load config from '~/.config/monograph/config.lua'
 ```
 
 Install starter config:
 
 ```sh
-mkdir -p ~/.config/mono
-cp examples/config.lua ~/.config/mono/config.lua
+mkdir -p ~/.config/monograph
+cp examples/config.lua ~/.config/monograph/config.lua
 ```
 
 If `XDG_CONFIG_HOME` is set, place file there instead:
 
 ```text
-$XDG_CONFIG_HOME/mono/config.lua
+$XDG_CONFIG_HOME/monograph/config.lua
 ```
+
+Alternatively, install the system fallback:
+
+```text
+/etc/monograph/config.lua
+```
+
+The user config takes precedence; monograph uses the system fallback only when no
+readable user config exists.
 
 Test another file explicitly:
 
 ```sh
-mono -c /absolute/path/config.lua
+monograph -c /absolute/path/config.lua
 ```
 
 ## Lua Error on Startup or Reload
 
-mono reports context and Lua error on standard error:
+monograph reports context and Lua error on standard error:
 
 ```text
-mono config [load]: ...
+monograph config [load]: ...
 ```
 
 Common causes:
@@ -43,19 +52,19 @@ Common causes:
 - incorrect module search path
 - calling variable before defining it
 
-On hot-reload failure, mono keeps previous working config. Fix file and save it
+On hot-reload failure, monograph keeps previous working config. Fix file and save it
 again.
 
-For modules, confirm `package.path` contains `~/.config/mono/?.lua`. Module
-`bindings.keys` maps to `~/.config/mono/bindings/keys.lua`.
+For modules, confirm `package.path` contains `~/.config/monograph/?.lua`. Module
+`bindings.keys` maps to `~/.config/monograph/bindings/keys.lua`.
 
 ## Unknown Key or Modifier
 
 Errors resemble:
 
 ```text
-mono config: unknown key '...', skipping bind
-mono config: unknown modifier '...', ignoring
+monograph config: unknown key '...', skipping bind
+monograph config: unknown modifier '...', ignoring
 ```
 
 Use XKB keysym names such as `Return`, `space`, `XF86AudioMute`, `bracketleft`.
@@ -77,10 +86,10 @@ Check these points:
 - program used by `spawn` exists in `PATH`
 - binding was not replaced by another identical binding earlier in config
 
-Run mono with debug logging:
+Run monograph with debug logging:
 
 ```sh
-mono -d
+monograph -d
 ```
 
 ## Input or Monitor Change Did Not Reload
@@ -100,7 +109,7 @@ previous config.
 Wayland needs per-user runtime directory. Normal login through PAM/systemd sets
 it automatically.
 
-Do not run mono through `sudo`. Start it as logged-in user from TTY or display
+Do not run monograph through `sudo`. Start it as logged-in user from TTY or display
 manager session.
 
 Inspect value:
@@ -144,21 +153,21 @@ XWAYLAND = -DXWAYLAND
 XLIBS = xcb xcb-icccm
 ```
 
-Build needs XCB headers and wlroots built with XWayland support. mono continues
+Build needs XCB headers and wlroots built with XWayland support. monograph continues
 without XWayland if server initialization fails; check standard error.
 
 To build without XWayland, comment those two assignments and uncomment empty
 ones in `config.mk`.
 
-## monomsg Says bad display
+## monoctl Says bad display
 
-Run `monomsg` inside mono session so `WAYLAND_DISPLAY` points to mono socket.
+Run `monoctl` inside monograph session so `WAYLAND_DISPLAY` points to monograph socket.
 
 Check:
 
 ```sh
 printf '%s\n' "$WAYLAND_DISPLAY"
-monomsg -P
+monoctl -P
 ```
 
 If command runs under systemd service, import Wayland environment after
@@ -179,7 +188,7 @@ Useful metrics:
 Inspect mappings:
 
 ```sh
-pmap -x "$(pgrep -x mono)"
+pmap -x "$(pgrep -x monograph)"
 ```
 
 Use total RSS/PSS, not virtual total, when evaluating compositor memory use.
@@ -188,7 +197,7 @@ Use total RSS/PSS, not virtual total, when evaluating compositor memory use.
 
 Include:
 
-- mono version or commit
+- monograph version or commit
 - wlroots version
 - GPU and driver
 - relevant config section

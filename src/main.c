@@ -1077,7 +1077,7 @@ void
 chvt(const Arg *arg)
 {
 	if (!session) {
-		fprintf(stderr, "mono: chvt: no session (not running on DRM)\n");
+		fprintf(stderr, "monograph: chvt: no session (not running on DRM)\n");
 		return;
 	}
 	wlr_session_change_vt(session, arg->ui);
@@ -1395,21 +1395,17 @@ KeyboardGroup *
 createkeyboardgroup(void)
 {
 	KeyboardGroup *group = ecalloc(1, sizeof(*group));
-	struct xkb_context *context;
 	struct xkb_keymap *keymap;
 
 	group->wlr_group = wlr_keyboard_group_create();
 	group->wlr_group->data = group;
 
 	/* Prepare an XKB keymap and assign it to the keyboard group. */
-	context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
-	if (!(keymap = xkb_keymap_new_from_names(context, &(struct xkb_rule_names){.options = NULL},
-				XKB_KEYMAP_COMPILE_NO_FLAGS)))
+	if (!(keymap = config_compile_keyboard_keymap(&cfg.input)))
 		die("failed to compile keymap");
 
 	wlr_keyboard_set_keymap(&group->wlr_group->keyboard, keymap);
 	xkb_keymap_unref(keymap);
-	xkb_context_unref(context);
 
 	wlr_keyboard_set_repeat_info(&group->wlr_group->keyboard, cfg.input.repeat_rate, cfg.input.repeat_delay);
 
@@ -2260,7 +2256,7 @@ dispatch_action(const char *action, const char (*args)[CFG_MAX_STRLEN], int narg
 		break;
 	case ActionCanvasToggle:
 	case ActionCanvasPan:
-		fprintf(stderr, "mono: canvas mode is disabled; mono only uses dwindle tiling\n");
+		fprintf(stderr, "monograph: canvas mode is disabled; Monograph only uses dwindle tiling\n");
 		break;
 	case ActionTagShift:
 		if (a0 && parse_int_arg(a0, &parsed)) arg.i = parsed;
@@ -2273,28 +2269,28 @@ dispatch_action(const char *action, const char (*args)[CFG_MAX_STRLEN], int narg
 	case ActionView:
 		if (a0 && strcmp(a0, "all") == 0) arg.ui = ~0u;
 		else if (a0 && !parse_uint_arg(a0, &arg.ui)) {
-			fprintf(stderr, "mono: invalid view tag mask '%s'\n", a0);
+			fprintf(stderr, "monograph: invalid view tag mask '%s'\n", a0);
 			break;
 		}
 		view(&arg);
 		break;
 	case ActionToggleView:
 		if (!a0 || !parse_uint_arg(a0, &arg.ui)) {
-			fprintf(stderr, "mono: invalid toggleview tag mask\n");
+			fprintf(stderr, "monograph: invalid toggleview tag mask\n");
 			break;
 		}
 		toggleview(&arg);
 		break;
 	case ActionTag:
 		if (!a0 || !parse_uint_arg(a0, &arg.ui)) {
-			fprintf(stderr, "mono: invalid tag mask\n");
+			fprintf(stderr, "monograph: invalid tag mask\n");
 			break;
 		}
 		tag(&arg);
 		break;
 	case ActionToggleTag:
 		if (!a0 || !parse_uint_arg(a0, &arg.ui)) {
-			fprintf(stderr, "mono: invalid toggletag tag mask\n");
+			fprintf(stderr, "monograph: invalid toggletag tag mask\n");
 			break;
 		}
 		toggletag(&arg);
@@ -2314,7 +2310,7 @@ dispatch_action(const char *action, const char (*args)[CFG_MAX_STRLEN], int narg
 	case ActionSetLayout:
 		if (a0) {
 			if (!parse_uint_arg(a0, &arg.ui)) {
-				fprintf(stderr, "mono: invalid layout index '%s'\n", a0);
+				fprintf(stderr, "monograph: invalid layout index '%s'\n", a0);
 				break;
 			}
 		}
@@ -2331,13 +2327,13 @@ dispatch_action(const char *action, const char (*args)[CFG_MAX_STRLEN], int narg
 		break;
 	case ActionChvt:
 		if (a0 && !parse_uint_arg(a0, &arg.ui)) {
-			fprintf(stderr, "mono: invalid VT '%s'\n", a0);
+			fprintf(stderr, "monograph: invalid VT '%s'\n", a0);
 			break;
 		}
 		chvt(&arg);
 		break;
 	case ActionUnknown:
-		fprintf(stderr, "mono: unknown action '%s'\n", action);
+		fprintf(stderr, "monograph: unknown action '%s'\n", action);
 		break;
 	}
 }
@@ -2353,7 +2349,7 @@ keybinding(uint32_t mods, xkb_keysym_t sym)
 			if (k->lua_ref != LUA_NOREF) {
 				lua_rawgeti(g_L, LUA_REGISTRYINDEX, k->lua_ref);
 				if (lua_pcall(g_L, 0, 0, 0) != LUA_OK) {
-					fprintf(stderr, "mono: lua keybind error: %s\n",
+					fprintf(stderr, "monograph: lua keybind error: %s\n",
 					        lua_tostring(g_L, -1));
 					lua_pop(g_L, 1);
 				}
@@ -3421,6 +3417,14 @@ on_config_reload(Config *newcfg, void *ud)
 	/* Input */
 	wlr_keyboard_set_repeat_info(&kb_group->wlr_group->keyboard,
 			cfg.input.repeat_rate, cfg.input.repeat_delay);
+	struct wlr_keyboard *keyboard = &kb_group->wlr_group->keyboard;
+	struct xkb_keymap *keymap = config_compile_keyboard_keymap(&cfg.input);
+	if (keymap) {
+		wlr_keyboard_set_keymap(keyboard, keymap);
+		wlr_seat_set_keyboard(seat, keyboard);
+		wlr_seat_keyboard_notify_modifiers(seat, &keyboard->modifiers);
+		xkb_keymap_unref(keymap);
+	}
 	wl_list_for_each(p, &pointers, link)
 		configurepointer(p->device);
 
@@ -3500,7 +3504,7 @@ setup(void)
 		if (custom_cfg_path)
 			path = custom_cfg_path;
 		else {
-			config_get_path(cfgpath, sizeof(cfgpath));
+			config_resolve_path(cfgpath, sizeof(cfgpath));
 			path = cfgpath;
 		}
 		if (config_load(path, &cfg) < 0)
@@ -3524,7 +3528,7 @@ setup(void)
 		char cfgpath[1024];
 		const char *path = custom_cfg_path;
 		if (!path) {
-			config_get_path(cfgpath, sizeof(cfgpath));
+			config_resolve_path(cfgpath, sizeof(cfgpath));
 			path = cfgpath;
 		}
 		cfg_watch_src = config_watch_start(event_loop, path,
@@ -4124,7 +4128,7 @@ canvas_cancel_grab(Client *c)
 }
 
 static const struct wlr_addon_interface canvas_node_impl = {
-	.name = "mono canvas transform", .destroy = canvas_node_destroy,
+	.name = "monograph canvas transform", .destroy = canvas_node_destroy,
 };
 
 static CanvasNodeState *
@@ -5253,7 +5257,7 @@ main(int argc, char *argv[])
 			cfg.log_level = WLR_DEBUG; /* override before setup() */
 			break;
 		case 'v':
-			die("mono " VERSION);
+			die("monograph " VERSION);
 		default:
 			goto usage;
 		}

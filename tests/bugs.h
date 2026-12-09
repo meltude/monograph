@@ -1,5 +1,5 @@
 /* Correctness regressions using the animation suite's CPU scene fixture. */
-#include "../tools/monomsg/include/dwl-ipc-unstable-v2-protocol.h"
+#include "../tools/monoctl/include/dwl-ipc-unstable-v2-protocol.h"
 
 static void bug_window_state(void)
 {

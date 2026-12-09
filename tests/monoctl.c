@@ -1,11 +1,11 @@
 /* Exercise client request construction without needing a desktop session. */
-#define main monomsg_main
+#define main monoctl_main
 #define wl_proxy_marshal_flags test_proxy_marshal_flags
 #define wl_proxy_get_version test_proxy_get_version
 #define wl_proxy_add_listener test_proxy_add_listener
 #define wl_display_connect test_display_connect
 #define wl_display_flush test_display_flush
-#include "../tools/monomsg/src/main.c"
+#include "../tools/monoctl/src/main.c"
 #undef main
 #include <assert.h>
 #include <stdarg.h>
@@ -78,12 +78,12 @@ int main(void)
 	assert(pid >= 0);
 	if (!pid) {
 		mode = NONE;
-		char *args[] = {"monomsg", "-w", "-F", NULL};
-		monomsg_main(3, args);
+		char *args[] = {"monoctl", "-w", "-F", NULL};
+		monoctl_main(3, args);
 		_exit(1);
 	}
 	assert(waitpid(pid, &status, 0) == pid);
 	assert(WIFEXITED(status) && !WEXITSTATUS(status));
-	puts("monomsg regressions passed");
+	puts("monoctl regressions passed");
 	return 0;
 }

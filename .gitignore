@@ -3,14 +3,14 @@
 
 # Build output
 /build/
-/tools/monomsg/build/
+/tools/monoctl/build/
 *.o
-/mono
-/tools/monomsg/monomsg
+/monograph
+/tools/monoctl/monoctl
 /protocols/generated/*-protocol.c
 /protocols/generated/*-protocol.h
-/tools/monomsg/include/*-protocol.c
-/tools/monomsg/include/*-protocol.h
+/tools/monoctl/include/*-protocol.c
+/tools/monoctl/include/*-protocol.h
 
 # Generated runtime files
 *.log

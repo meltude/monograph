@@ -1,6 +1,6 @@
-# monomsg IPC
+# monoctl IPC
 
-`monomsg` reads and changes mono state through `dwl-ipc-unstable-v2`. It is
+`monoctl` reads and changes Monograph state through `dwl-ipc-unstable-v2`. It is
 useful for status bars, shell scripts, and debugging.
 
 The client connects to compositor selected by `WAYLAND_DISPLAY`.
@@ -10,14 +10,14 @@ The client connects to compositor selected by `WAYLAND_DISPLAY`.
 After `make`:
 
 ```text
-tools/monomsg/build/monomsg
+tools/monoctl/build/monoctl
 ```
 
-`make install` installs it as `monomsg` under configured `PREFIX/bin`.
+`make install` installs it as `monoctl` under configured `PREFIX/bin`.
 
 ## Modes
 
-`monomsg` has three main modes:
+`monoctl` has three main modes:
 
 - `-g`: get current state, then exit
 - `-w`: watch state changes
@@ -26,8 +26,8 @@ tools/monomsg/build/monomsg
 Running get/watch without field flags selects all runtime fields.
 
 ```sh
-monomsg -g
-monomsg -w
+monoctl -g
+monoctl -w
 ```
 
 ## Read State
@@ -35,29 +35,29 @@ monomsg -w
 Common queries:
 
 ```sh
-monomsg -O        # list output names
-monomsg -T        # print number of tags
-monomsg -L        # list available layouts
-monomsg -P        # print compositor PID
-monomsg -F        # print focused output
+monoctl -O        # list output names
+monoctl -T        # print number of tags
+monoctl -L        # list available layouts
+monoctl -P        # print compositor PID
+monoctl -F        # print focused output
 ```
 
 Select fields in get mode:
 
 ```sh
-monomsg -g -o     # selected-monitor state
-monomsg -g -t     # tag state
-monomsg -g -l     # layout
-monomsg -g -c     # focused client title and app ID
-monomsg -g -m     # fullscreen state
-monomsg -g -f     # floating state
+monoctl -g -o     # selected-monitor state
+monoctl -g -t     # tag state
+monoctl -g -l     # layout
+monoctl -g -c     # focused client title and app ID
+monoctl -g -m     # fullscreen state
+monoctl -g -f     # floating state
 ```
 
 Read one output by name:
 
 ```sh
-monomsg -o HDMI-A-1 -g
-monomsg -o eDP-1 -g -t -l
+monoctl -o HDMI-A-1 -g
+monoctl -o eDP-1 -g -t -l
 ```
 
 Without `-o OUTPUT`, state is printed for all outputs.
@@ -67,26 +67,26 @@ Without `-o OUTPUT`, state is printed for all outputs.
 Watch all fields:
 
 ```sh
-monomsg -w
+monoctl -w
 ```
 
 Watch only tags and focused client:
 
 ```sh
-monomsg -w -t -c
+monoctl -w -t -c
 ```
 
 Watch output hotplug events:
 
 ```sh
-monomsg -w -O
+monoctl -w -O
 ```
 
 Output is line-oriented and flushed after each state frame, making it suitable
 for a shell loop:
 
 ```sh
-monomsg -w -t -l | while read -r line; do
+monoctl -w -t -l | while read -r line; do
 	printf '%s\n' "$line"
 done
 ```
@@ -96,44 +96,44 @@ done
 Select layout by name:
 
 ```sh
-monomsg -s -l '[T]'
-monomsg -s -l '><>'
+monoctl -s -l '[T]'
+monoctl -s -l '><>'
 ```
 
 Or use zero-based layout index:
 
 ```sh
-monomsg -s -l 0
-monomsg -s -l 1
+monoctl -s -l 0
+monoctl -s -l 1
 ```
 
 Target one output:
 
 ```sh
-monomsg -o HDMI-A-1 -s -l '[T]'
+monoctl -o HDMI-A-1 -s -l '[T]'
 ```
 
 ## Change Viewed Tags
 
-Important: `monomsg` tag arguments use zero-based indices. Index `0` means
+Important: `monoctl` tag arguments use zero-based indices. Index `0` means
 display tag 1, index `1` means display tag 2, and so on.
 
 View tag 1:
 
 ```sh
-monomsg -s -t 0
+monoctl -s -t 0
 ```
 
 View tag 5:
 
 ```sh
-monomsg -s -t 4
+monoctl -s -t 4
 ```
 
 Prefix with `!` to replace current tag set without toggling tagset history:
 
 ```sh
-monomsg -s -t '!0'
+monoctl -s -t '!0'
 ```
 
 Tag-set expressions may append one operator per following tag index:
@@ -151,13 +151,13 @@ Client tag arguments also use zero-based indices.
 Move focused client to tag 3:
 
 ```sh
-monomsg -s -c 2
+monoctl -s -c 2
 ```
 
 Target one output's focused client:
 
 ```sh
-monomsg -o HDMI-A-1 -s -c 2
+monoctl -o HDMI-A-1 -s -c 2
 ```
 
 Client-tag expressions support same `+`, `-`, and `^` suffix operators.
@@ -183,10 +183,10 @@ Protocol output is intended for scripts; format may evolve with IPC protocol.
 `bad display` means `WAYLAND_DISPLAY` is unset, wrong, or inaccessible.
 
 `bad dwl-ipc protocol` means connected compositor does not expose required IPC
-protocol, or `monomsg` connected to another Wayland compositor.
+protocol, or `monoctl` connected to another Wayland compositor.
 
 Use this to verify target compositor PID:
 
 ```sh
-monomsg -P
+monoctl -P
 ```

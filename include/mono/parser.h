@@ -6,6 +6,7 @@
 #include <wayland-server-core.h>
 #include <lua.h>
 #include <lauxlib.h>
+#include <xkbcommon/xkbcommon.h>
 
 extern lua_State *g_L;
 
@@ -58,6 +59,11 @@ typedef struct {
 	int    accel_profile;   /* libinput enum value */
 	double accel_speed;
 	int    tap_button_map;  /* libinput enum value */
+	char   xkb_rules[CFG_MAX_STRLEN];
+	char   xkb_model[CFG_MAX_STRLEN];
+	char   xkb_layout[CFG_MAX_STRLEN];
+	char   xkb_variant[CFG_MAX_STRLEN];
+	char   xkb_options[CFG_MAX_STRLEN];
 } CfgInput;
 
 /* Window Rules  */
@@ -147,6 +153,8 @@ int config_load(const char *path, Config *cfg);
 void config_finish(Config *cfg);
 
 char *config_get_path(char *buf, size_t bufsz);
+char *config_resolve_path(char *buf, size_t bufsz);
+struct xkb_keymap *config_compile_keyboard_keymap(const CfgInput *input);
 
 void config_apply_appearance(const Config *cfg);
 

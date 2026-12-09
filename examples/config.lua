@@ -1,16 +1,16 @@
--- monowm configuration. This is normal Lua: compose tables, loops, functions.
+-- Monograph configuration. This is normal Lua: compose tables, loops, functions.
 
 local terminal = os.getenv("TERMINAL") or "foot"
 local launcher = { "wofi", "--show", "drun" }
 local tag = function(n) return 1 << (n - 1) end
 
-mono.config {
+monograph.config {
 	sloppy_focus = true,
 	bypass_surface_visibility = false,
 	log_level = "error",
 
 	appearance = {
-		gaps = 10,
+		gaps = 0,
 		smart_gaps = false,
 		inner_border_px = 2,
 		outer_border_px = 2,
@@ -43,18 +43,21 @@ mono.config {
 		click_method = "button_areas",
 		accel_profile = "adaptive",
 		accel_speed = 0.0,
+		xkb_layout = "us",
+		xkb_variant = "",
+		xkb_options = "",
 	},
 }
 
 -- First matching output rule wins. `name = nil` is the catch-all.
-mono.monitor {
+monograph.monitor {
 	name = nil, layout = "dwindle", mfact = 0.55, nmaster = 1,
 	scale = 1.0, transform = 0, x = -1, y = -1,
 }
 
 -- Rules append in order. app_id and title are substring matches.
-mono.rule { app_id = "org.gimp.GIMP", floating = true, monitor = -1 }
-mono.rule { title = "Picture-in-Picture", floating = true, monitor = -1 }
+monograph.rule { app_id = "org.gimp.GIMP", floating = true, monitor = -1 }
+monograph.rule { title = "Picture-in-Picture", floating = true, monitor = -1 }
 
 -- Commands run after the Wayland socket is live.
 for _, command in ipairs {
@@ -62,45 +65,45 @@ for _, command in ipairs {
 	"systemctl --user import-environment WAYLAND_DISPLAY XDG_SESSION_TYPE XDG_CURRENT_DESKTOP",
 	"waybar",
 } do
-	mono.autostart(command)
+	monograph.autostart(command)
 end
 
-mono.button { mods = { "logo" }, button = "left", action = "moveresize", args = { "move" } }
-mono.button { mods = { "logo" }, button = "right", action = "moveresize", args = { "resize" } }
-mono.button { mods = { "logo" }, button = "middle", action = "togglefloating" }
+monograph.button { mods = { "logo" }, button = "left", action = "moveresize", args = { "move" } }
+monograph.button { mods = { "logo" }, button = "right", action = "moveresize", args = { "resize" } }
+monograph.button { mods = { "logo" }, button = "middle", action = "togglefloating" }
 
 -- Action factories make common bindings declarative.
-mono.bind("logo+return", mono.spawn(terminal))
-mono.bind("logo+space", mono.spawn(table.unpack(launcher)))
-mono.bind("logo+q", mono.kill_client())
-mono.bind("logo+shift+e", mono.quit())
-mono.bind("logo+f", mono.toggle_fullscreen())
-mono.bind("logo+v", mono.toggle_floating())
-mono.bind("logo+g", mono.toggle_gaps())
-mono.bind("logo+c", mono.move_center())
+monograph.bind("logo+return", monograph.spawn(terminal))
+monograph.bind("logo+space", monograph.spawn(table.unpack(launcher)))
+monograph.bind("logo+q", monograph.kill_client())
+monograph.bind("logo+shift+e", monograph.quit())
+monograph.bind("logo+f", monograph.toggle_fullscreen())
+monograph.bind("logo+v", monograph.toggle_floating())
+monograph.bind("logo+g", monograph.toggle_gaps())
+monograph.bind("logo+c", monograph.move_center())
 
 for direction, key in pairs { left = "h", down = "j", up = "k", right = "l" } do
-	mono.bind("logo+" .. key, mono.focus(direction))
-	mono.bind("logo+shift+" .. key, mono.swap(direction))
+	monograph.bind("logo+" .. key, monograph.focus(direction))
+	monograph.bind("logo+shift+" .. key, monograph.swap(direction))
 end
 
-mono.bind("logo+bracketleft", mono.view_shift(-1))
-mono.bind("logo+bracketright", mono.view_shift(1))
-mono.bind("logo+shift+bracketleft", mono.tag_shift(-1))
-mono.bind("logo+shift+bracketright", mono.tag_shift(1))
-mono.bind("logo+comma", mono.focus_monitor("left"))
-mono.bind("logo+period", mono.focus_monitor("right"))
-mono.bind("logo+shift+comma", mono.move_to_monitor("left"))
-mono.bind("logo+shift+period", mono.move_to_monitor("right"))
+monograph.bind("logo+bracketleft", monograph.view_shift(-1))
+monograph.bind("logo+bracketright", monograph.view_shift(1))
+monograph.bind("logo+shift+bracketleft", monograph.tag_shift(-1))
+monograph.bind("logo+shift+bracketright", monograph.tag_shift(1))
+monograph.bind("logo+comma", monograph.focus_monitor("left"))
+monograph.bind("logo+period", monograph.focus_monitor("right"))
+monograph.bind("logo+shift+comma", monograph.move_to_monitor("left"))
+monograph.bind("logo+shift+period", monograph.move_to_monitor("right"))
 
 for n = 1, 9 do
-	mono.bind("logo+" .. n, mono.view(tag(n)))
-	mono.bind("logo+ctrl+" .. n, mono.toggle_view(tag(n)))
-	mono.bind("logo+shift+" .. n, mono.tag(tag(n)))
-	mono.bind("logo+ctrl+shift+" .. n, mono.toggle_tag(tag(n)))
+	monograph.bind("logo+" .. n, monograph.view(tag(n)))
+	monograph.bind("logo+ctrl+" .. n, monograph.toggle_view(tag(n)))
+	monograph.bind("logo+shift+" .. n, monograph.tag(tag(n)))
+	monograph.bind("logo+ctrl+shift+" .. n, monograph.toggle_tag(tag(n)))
 end
 
 -- Use callbacks when behavior genuinely needs Lua logic.
-mono.bind("logo+shift+return", function()
-	mono.action("spawn", terminal)
+monograph.bind("logo+shift+return", function()
+	monograph.action("spawn", terminal)
 end)
