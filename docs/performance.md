@@ -11,7 +11,7 @@ native buffer crops, input mapping, and the fixes in the bug audit.
 | Transform lookup | Use scene-node addons for lookup and destruction instead of scanning windows and their node lists. `node->data` retains its original owner. |
 | Pan and steady frames | Cache native frame/content dimensions and border widths. When those remain valid, update the window root position without rebuilding its contents. |
 | Zoom | Reuse native baselines for scale-only changes, applying the final transform directly instead of restoring every node to native size first. |
-| Animation frames | Schedule affected outputs and evaluate animations at absolute time. Cross-output windows and snapshots still update on outputs where they are visible. Camera changes render canvas windows once per tick. |
+| Animation frames | Schedule affected outputs and evaluate animations at absolute time. Cross-output windows and snapshots still update on outputs where they are visible. |
 | Configuration | Allocate binding arrays for actual entries. Lua callbacks need no command strings; legacy commands allocate only their supplied arguments. Keep the existing limits. |
 | Config ownership | Parse into a fresh configuration, retain the old configuration/Lua state on failure, and transfer ownership on successful reload. Free replaced configurations and shutdown storage. |
 | Status | Coalesce requests into one event-loop idle callback. Reuse one monitor summary across stdout, IPC subscribers, and workspace events. Initial IPC subscriptions still receive a complete current snapshot immediately. |

@@ -82,13 +82,9 @@ use the same duration and easing:
 | Window move/resize: layout changes, fullscreen, drops, pointer resizing | 300 ms | emphasized decel |
 | Workspace switch: slide sideways | 700 ms | menu decel (0.1, 1, 0, 1) |
 | Window sent to another workspace: slide toward destination | 700 ms | menu decel |
-| Canvas zoom toward each scroll step | 300 ms | standard decel (0, 0, 0, 1) |
-| Canvas entry: zoom out to 60%; wallpaper depth transition | 300 ms | standard decel |
-| Canvas exit: grow and return windows to their normal layout | 300 ms | emphasized decel |
-
-A quick canvas pan keeps gliding after release. Interactive moves follow the
-pointer directly; resizes ease toward it, with content stretched to fit the
-moving frame. Workspace slides stay within their monitor. Both settings reload live.
+Interactive moves follow the pointer directly; resizes ease toward it, with
+content stretched to fit the moving frame. Workspace slides stay within their
+monitor. Both settings reload live.
 
 ## Ordered Builders
 
@@ -132,7 +128,7 @@ end)
 Factories: `spawn`, `kill_client`, `toggle_floating`, `toggle_fullscreen`,
 `toggle_gaps`, `quit`, `view`, `toggle_view`, `tag`, `toggle_tag`, `view_shift`,
 `tag_shift`, `focus`, `swap`, `focus_monitor`, `move_to_monitor`, `layout`,
-`move_resize`, `toggle_canvas`, `canvas_pan`, `move_center`, `vt`.
+`move_resize`, `move_center`, `vt`.
 
 Factory arguments become action strings; numbers are converted to strings. Use
 `mono.action(name, ...)` inside callbacks for dynamic behavior. Binding combos are

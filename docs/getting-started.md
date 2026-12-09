@@ -136,9 +136,7 @@ include:
 - `logo+Q`: close focused window
 - `logo+1` through `logo+9`: view tag
 - `logo+H/J/K/L`: focus by direction
-- `logo+C`: toggle canvas mode
-- middle-drag: pan canvas
-- `logo+mouse-wheel`: zoom canvas
+- `logo+C`: center a floating window
 - `logo+Shift+E`: exit mono
 
 Read [Configuration](configuration.md) to customize these controls.
@@ -147,6 +145,5 @@ Read [Configuration](configuration.md) to customize these controls.
 
 - [Configuration](configuration.md)
 - [Actions](actions.md)
-- [Canvas Mode](canvas.md)
 - [monomsg IPC](monomsg.md)
 - [Troubleshooting](troubleshooting.md)

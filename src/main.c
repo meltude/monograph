@@ -1,5 +1,6 @@
 #include <errno.h>
 #include <getopt.h>
+#include <limits.h>
 #include <libinput.h>
 #include <linux/input-event-codes.h>
 #include <math.h>
@@ -87,6 +88,15 @@
 /* enums */
 enum { CurNormal, CurPressed, CurMove, CurResize, CurTileDrag, CurCanvasPan };
 enum { XDGShell, LayerShell, X11 }; /* client types */
+typedef enum {
+	ActionUnknown,
+	ActionSpawn, ActionKillClient, ActionToggleFloating, ActionToggleFullscreen,
+	ActionToggleGaps, ActionQuit, ActionViewShift, ActionCanvasToggle,
+	ActionCanvasPan, ActionTagShift, ActionMoveCenter, ActionView,
+	ActionToggleView, ActionTag, ActionToggleTag, ActionFocusDir,
+	ActionSwapDir, ActionFocusMonitor, ActionSetLayout, ActionTagMonitor,
+	ActionMoveResize, ActionChvt
+} ActionType;
 enum { LyrBg, LyrBottom, LyrTile, LyrFloat, LyrTop, LyrFS, LyrOverlay, LyrBlock, NUM_LAYERS }; /* scene layers */
 
 typedef union {
@@ -668,9 +678,6 @@ applybounds(Client *c, struct wlr_box *bbox)
 	c->geom.width = MAX(1 + 2 * (int)c->bw, c->geom.width);
 	c->geom.height = MAX(1 + 2 * (int)c->bw, c->geom.height);
 
-	if (c->mon && (c->mon->canvas_tags & c->tags))
-		return; /* infinite canvas: never clamp position to the monitor */
-
 	if (c->geom.x >= bbox->x + bbox->width)
 		c->geom.x = bbox->x + bbox->width - c->geom.width;
 	if (c->geom.y >= bbox->y + bbox->height)
@@ -1017,11 +1024,6 @@ buttonpress(struct wl_listener *listener, void *data)
 			const CfgButton *b = &cfg.buttons[i];
 			if (CLEANMASK(mods) == CLEANMASK(b->mods) &&
 					event->button == b->button) {
-				/* canvaspan only claims its button on canvas tags, so
-				 * e.g. middle-click paste still reaches clients elsewhere */
-				if (!strcmp(b->command->action, "canvaspan") && !(selmon
-						&& (selmon->canvas_tags & selmon->tagset[selmon->seltags])))
-					continue;
 				dispatch_action(b->command->action, b->command->args, b->command->nargs);
 				return;
 			}
@@ -2152,6 +2154,80 @@ inputdevice(struct wl_listener *listener, void *data)
 	wlr_seat_set_capabilities(seat, caps);
 }
 
+static int
+parse_int_arg(const char *text, int *value)
+{
+	char *end;
+	long parsed;
+
+	if (!text || !*text)
+		return 0;
+	errno = 0;
+	parsed = strtol(text, &end, 10);
+	if (errno == ERANGE || *end || parsed < INT_MIN || parsed > INT_MAX)
+		return 0;
+	*value = (int)parsed;
+	return 1;
+}
+
+static int
+parse_uint_arg(const char *text, uint32_t *value)
+{
+	char *end;
+	unsigned long parsed;
+
+	if (!text || !*text || *text == '-')
+		return 0;
+	errno = 0;
+	parsed = strtoul(text, &end, 10);
+	if (errno == ERANGE || *end || parsed > UINT32_MAX)
+		return 0;
+	*value = (uint32_t)parsed;
+	return 1;
+}
+
+static ActionType
+action_type(const char *action)
+{
+	if (!strcmp(action, "spawn")) return ActionSpawn;
+	if (!strcmp(action, "killclient")) return ActionKillClient;
+	if (!strcmp(action, "togglefloating")) return ActionToggleFloating;
+	if (!strcmp(action, "togglefullscreen")) return ActionToggleFullscreen;
+	if (!strcmp(action, "togglegaps")) return ActionToggleGaps;
+	if (!strcmp(action, "quit")) return ActionQuit;
+	if (!strcmp(action, "viewshift")) return ActionViewShift;
+	if (!strcmp(action, "togglecanvas")) return ActionCanvasToggle;
+	if (!strcmp(action, "canvaspan")) return ActionCanvasPan;
+	if (!strcmp(action, "tagshift")) return ActionTagShift;
+	if (!strcmp(action, "movecenter")) return ActionMoveCenter;
+	if (!strcmp(action, "view")) return ActionView;
+	if (!strcmp(action, "toggleview")) return ActionToggleView;
+	if (!strcmp(action, "tag")) return ActionTag;
+	if (!strcmp(action, "toggletag")) return ActionToggleTag;
+	if (!strcmp(action, "focusdir")) return ActionFocusDir;
+	if (!strcmp(action, "swapdir")) return ActionSwapDir;
+	if (!strcmp(action, "focusmon")) return ActionFocusMonitor;
+	if (!strcmp(action, "setlayout")) return ActionSetLayout;
+	if (!strcmp(action, "tagmon")) return ActionTagMonitor;
+	if (!strcmp(action, "moveresize")) return ActionMoveResize;
+	if (!strcmp(action, "chvt")) return ActionChvt;
+	return ActionUnknown;
+}
+
+static enum wlr_direction
+direction_arg(const char *name)
+{
+	if (!name)
+		return (enum wlr_direction)-1;
+	switch (name[0]) {
+	case 'l': return !strcmp(name, "left") ? WLR_DIRECTION_LEFT : -1;
+	case 'r': return !strcmp(name, "right") ? WLR_DIRECTION_RIGHT : -1;
+	case 'u': return !strcmp(name, "up") ? WLR_DIRECTION_UP : -1;
+	case 'd': return !strcmp(name, "down") ? WLR_DIRECTION_DOWN : -1;
+	default: return (enum wlr_direction)-1;
+	}
+}
+
 /* dispatch_action maps a CfgKeybind/CfgButton action string to the
  * corresponding compositor function and calls it. args[0] is used where
  * needed (spawn argv, tag mask, direction, etc). */
@@ -2160,10 +2236,10 @@ dispatch_action(const char *action, const char (*args)[CFG_MAX_STRLEN], int narg
 {
 	Arg arg = {0};
 	const char *a0 = nargs > 0 ? args[0] : NULL;
+	int parsed;
 
-	if (!strcmp(action, "spawn")) {
-		/* Build a NULL-terminated argv on the stack.
-		 * CFG_MAX_ARGS is 16, which is plenty. */
+	switch (action_type(action)) {
+	case ActionSpawn: {
 		const char *argv[CFG_MAX_ARGS + 1];
 		int i;
 		for (i = 0; i < nargs && i < CFG_MAX_ARGS; i++)
@@ -2171,113 +2247,106 @@ dispatch_action(const char *action, const char (*args)[CFG_MAX_STRLEN], int narg
 		argv[i] = NULL;
 		arg.v = argv;
 		spawn(&arg);
-		return;
+		break;
 	}
-	if (!strcmp(action, "killclient"))     { killclient(NULL);        return; }
-	if (!strcmp(action, "togglefloating")) { togglefloating(NULL);    return; }
-	if (!strcmp(action, "togglefullscreen")){ togglefullscreen(NULL); return; }
-	if (!strcmp(action, "togglegaps"))     { togglegaps(NULL);        return; }
-	if (!strcmp(action, "quit"))           { quit(NULL);              return; }
-  if (!strcmp(action, "viewshift")) {
-	  if (a0) arg.i = atoi(a0);
-	  viewshift(&arg);
-	  return;
-  }
-  if (!strcmp(action, "togglecanvas")) {
-	togglecanvas(&arg);
-	return;
-  }
-  if (!strcmp(action, "canvaspan")) {
-	  canvaspan(&arg);
-	  return;
-  }
-  if (!strcmp(action, "tagshift")) {
-	  if (a0) arg.i = atoi(a0);
-	  tagshift(&arg);
-	  return;
-  }
-  if (!strcmp(action, "movecenter")) {
-	  if (a0) arg.i = atoi(a0);
-	  movecenter(&arg);
-	  return;
-  }
-	if (!strcmp(action, "view")) {
+	case ActionKillClient: killclient(NULL); break;
+	case ActionToggleFloating: togglefloating(NULL); break;
+	case ActionToggleFullscreen: togglefullscreen(NULL); break;
+	case ActionToggleGaps: togglegaps(NULL); break;
+	case ActionQuit: quit(NULL); break;
+	case ActionViewShift:
+		if (a0 && parse_int_arg(a0, &parsed)) arg.i = parsed;
+		viewshift(&arg);
+		break;
+	case ActionCanvasToggle:
+	case ActionCanvasPan:
+		fprintf(stderr, "mono: canvas mode is disabled; mono only uses dwindle tiling\n");
+		break;
+	case ActionTagShift:
+		if (a0 && parse_int_arg(a0, &parsed)) arg.i = parsed;
+		tagshift(&arg);
+		break;
+	case ActionMoveCenter:
+		if (a0 && parse_int_arg(a0, &parsed)) arg.i = parsed;
+		movecenter(&arg);
+		break;
+	case ActionView:
 		if (a0 && strcmp(a0, "all") == 0) arg.ui = ~0u;
-		else if (a0)                       arg.ui = (uint32_t)atoi(a0);
+		else if (a0 && !parse_uint_arg(a0, &arg.ui)) {
+			fprintf(stderr, "mono: invalid view tag mask '%s'\n", a0);
+			break;
+		}
 		view(&arg);
-		return;
-	}
-	if (!strcmp(action, "toggleview")) {
-		if (a0) arg.ui = (uint32_t)atoi(a0);
+		break;
+	case ActionToggleView:
+		if (!a0 || !parse_uint_arg(a0, &arg.ui)) {
+			fprintf(stderr, "mono: invalid toggleview tag mask\n");
+			break;
+		}
 		toggleview(&arg);
-		return;
-	}
-	if (!strcmp(action, "tag")) {
-		if (a0) arg.ui = (uint32_t)atoi(a0);
+		break;
+	case ActionTag:
+		if (!a0 || !parse_uint_arg(a0, &arg.ui)) {
+			fprintf(stderr, "mono: invalid tag mask\n");
+			break;
+		}
 		tag(&arg);
-		return;
-	}
-	if (!strcmp(action, "toggletag")) {
-		if (a0) arg.ui = (uint32_t)atoi(a0);
+		break;
+	case ActionToggleTag:
+		if (!a0 || !parse_uint_arg(a0, &arg.ui)) {
+			fprintf(stderr, "mono: invalid toggletag tag mask\n");
+			break;
+		}
 		toggletag(&arg);
-		return;
-	}
-
-	if (!strcmp(action, "focusdir")) {
-		if      (a0 && !strcmp(a0, "left"))  arg.i = WLR_DIRECTION_LEFT;
-		else if (a0 && !strcmp(a0, "right")) arg.i = WLR_DIRECTION_RIGHT;
-		else if (a0 && !strcmp(a0, "up"))    arg.i = WLR_DIRECTION_UP;
-		else if (a0 && !strcmp(a0, "down"))  arg.i = WLR_DIRECTION_DOWN;
+		break;
+	case ActionFocusDir:
+		arg.i = direction_arg(a0);
 		focusdir(&arg);
-		return;
-	}
-	if (!strcmp(action, "swapdir")) {
-		if      (a0 && !strcmp(a0, "left"))  arg.i = WLR_DIRECTION_LEFT;
-		else if (a0 && !strcmp(a0, "right")) arg.i = WLR_DIRECTION_RIGHT;
-		else if (a0 && !strcmp(a0, "up"))    arg.i = WLR_DIRECTION_UP;
-		else if (a0 && !strcmp(a0, "down"))  arg.i = WLR_DIRECTION_DOWN;
+		break;
+	case ActionSwapDir:
+		arg.i = direction_arg(a0);
 		swapdir(&arg);
-		return;
-	}
-	if (!strcmp(action, "focusmon")) {
-		if      (a0 && !strcmp(a0, "left"))  arg.i = WLR_DIRECTION_LEFT;
-		else if (a0 && !strcmp(a0, "right")) arg.i = WLR_DIRECTION_RIGHT;
+		break;
+	case ActionFocusMonitor:
+		arg.i = direction_arg(a0);
 		focusmon(&arg);
-		return;
-	}
-	if (!strcmp(action, "setlayout")) {
-		/* arg is index into layouts[]; "0" = floating, "1" = dwindle and so
-		 * on and so forth */
-
-		if (a0) arg.ui = (uint32_t)atoi(a0);
+		break;
+	case ActionSetLayout:
+		if (a0) {
+			if (!parse_uint_arg(a0, &arg.ui)) {
+				fprintf(stderr, "mono: invalid layout index '%s'\n", a0);
+				break;
+			}
+		}
 		setlayout(a0 ? &arg : NULL);
-		return;
-	}
-	if (!strcmp(action, "tagmon")) {
-		if      (a0 && !strcmp(a0, "left"))  arg.i = WLR_DIRECTION_LEFT;
-		else if (a0 && !strcmp(a0, "right")) arg.i = WLR_DIRECTION_RIGHT;
+		break;
+	case ActionTagMonitor:
+		arg.i = direction_arg(a0);
 		tagmon(&arg);
-		return;
-	}
-	if (!strcmp(action, "moveresize")) {
-		if      (a0 && !strcmp(a0, "move"))   arg.ui = CurMove;
+		break;
+	case ActionMoveResize:
+		if (a0 && !strcmp(a0, "move")) arg.ui = CurMove;
 		else if (a0 && !strcmp(a0, "resize")) arg.ui = CurResize;
 		moveresize(&arg);
-		return;
-	}
-	if (!strcmp(action, "chvt")) {
-		if (a0) arg.ui = (uint32_t)atoi(a0);
+		break;
+	case ActionChvt:
+		if (a0 && !parse_uint_arg(a0, &arg.ui)) {
+			fprintf(stderr, "mono: invalid VT '%s'\n", a0);
+			break;
+		}
 		chvt(&arg);
-		return;
+		break;
+	case ActionUnknown:
+		fprintf(stderr, "mono: unknown action '%s'\n", action);
+		break;
 	}
-
-	fprintf(stderr, "mono: unknown action '%s'\n", action);
 }
 
 int
 keybinding(uint32_t mods, xkb_keysym_t sym)
 {
-	for (int i = 0; i < cfg.nkeybinds; i++) {
+	/* Later bindings replace earlier bindings for the same combo. */
+	for (int i = cfg.nkeybinds - 1; i >= 0; i--) {
 		const CfgKeybind *k = &cfg.keybinds[i];
 		if (CLEANMASK(mods) == CLEANMASK(k->mods)
 				&& xkb_keysym_to_lower(sym) == xkb_keysym_to_lower(k->key)) {
@@ -2356,11 +2425,11 @@ keypress(struct wl_listener *listener, void *data)
 
 	 /* Try state-aware syms first, then base syms (catches shifted digit binds). */
 	if (!locked && event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
-		for (i = 0; i < nsyms; i++)
-			handled = keybinding(mods, syms[i]) || handled;
+		for (i = 0; i < nsyms && !handled; i++)
+			handled = keybinding(mods, syms[i]);
 		if (!handled) {
-			for (i = 0; i < base_nsyms; i++)
-				handled = keybinding(mods, base_syms[i]) || handled;
+			for (i = 0; i < base_nsyms && !handled; i++)
+				handled = keybinding(mods, base_syms[i]);
 		}
 	}
 
@@ -2762,18 +2831,8 @@ motionrelative(struct wl_listener *listener, void *data)
 void
 canvaspan(const Arg *arg)
 {
-	if (cursor_mode != CurNormal && cursor_mode != CurPressed)
-		return;
-	if (!selmon || !(selmon->canvas_tags & selmon->tagset[selmon->seltags]))
-		return;
-	cursor_mode = CurCanvasPan;
-	panmon = selmon;
-	pan_begin(panmon);
-	panmon->pan_start_cx = cursor->x;
-	panmon->pan_start_cy = cursor->y;
-	panmon->pan_start_ox = panmon->canvas_x;
-	panmon->pan_start_oy = panmon->canvas_y;
-	wlr_cursor_set_xcursor(cursor, cursor_mgr, "grab");
+	(void)arg;
+	/* Canvas mode is intentionally disabled. */
 }
 
 void
@@ -4050,8 +4109,8 @@ preselect_indicator_box(struct wlr_box target, DwindleEdge edge)
 static int
 canvas_active(Client *c)
 {
-	return c->mon && (c->mon->canvas_tags & c->tags
-			& c->mon->tagset[c->mon->seltags]) && !c->isfullscreen;
+	(void)c;
+	return 0;
 }
 
 static void
@@ -4922,34 +4981,8 @@ movecenter(const Arg *arg)
 void
 togglecanvas(const Arg *arg)
 {
-	Client *c;
-	uint32_t tags, disabled, enabled;
-	Monitor *m = selmon;
-
-	if (!m)
-		return;
-	tags = m->tagset[m->seltags];
-	disabled = m->canvas_tags & tags;
-	enabled = tags & ~m->canvas_tags;
-	/* Start a fresh overview from native size when entering from tiling. */
-	if (!disabled && enabled)
-		m->zoom = 1.0;
-	m->pan_glide = 0;
-	m->zoom_start = 0;
-	m->canvas_tags ^= tags;
-
-	/* Leaving canvas returns its windows to their pre-canvas layout state. */
-	if (disabled) {
-		wl_list_for_each(c, &clients, link) {
-			if (c->mon == m && (c->tags & disabled)
-					&& !(c->tags & m->canvas_tags))
-				anim_canvas_leave(c);
-		}
-	}
-	arrange(m);
-	if (enabled)
-		anim_zoom_at(m, CANVAS_OVERVIEW_ZOOM,
-				m->w.x + m->w.width / 2.0, m->w.y + m->w.height / 2.0);
+	(void)arg;
+	/* Canvas mode is intentionally disabled. mono uses dwindle tiling only. */
 }
 
 void

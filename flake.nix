@@ -28,6 +28,8 @@
             wayland
             wlroots_0_20
             scenefx
+            libglvnd
+            mesa
             pixman
             libxkbcommon
             libinput
@@ -46,7 +48,7 @@
           makeFlags = [ "PREFIX=${placeholder "out"}" ];
 
           meta = with pkgs.lib; {
-            description = "A lightweight Wayland compositor with dwindle tiling and infinite canvas workspaces";
+            description = "A lightweight Wayland compositor with dwindle tiling";
             license = with licenses; [ gpl3Only mit isc ];
             platforms = platforms.linux;
             mainProgram = "mono";

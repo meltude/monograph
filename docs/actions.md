@@ -220,30 +220,6 @@ mono.action("tagmon", "left")
 mono.action("tagmon", "right")
 ```
 
-## Canvas
-
-### `togglecanvas`
-
-Toggle canvas mode for currently viewed tag mask.
-
-```lua
-mono.action("togglecanvas")
-```
-
-### `canvaspan`
-
-Begin canvas pan. Normally bound to mouse button:
-
-```lua
-buttons = {
-	{ mods = {}, button = "middle", action = "canvaspan" },
-}
-```
-
-Pan ends when button is released.
-
-See [Canvas Mode](canvas.md) for complete behavior.
-
 ## Binding Loop Example
 
 ```lua

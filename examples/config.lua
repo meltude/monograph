@@ -68,7 +68,6 @@ end
 mono.button { mods = { "logo" }, button = "left", action = "moveresize", args = { "move" } }
 mono.button { mods = { "logo" }, button = "right", action = "moveresize", args = { "resize" } }
 mono.button { mods = { "logo" }, button = "middle", action = "togglefloating" }
-mono.button { mods = {}, button = "middle", action = "canvaspan" }
 
 -- Action factories make common bindings declarative.
 mono.bind("logo+return", mono.spawn(terminal))
@@ -78,8 +77,7 @@ mono.bind("logo+shift+e", mono.quit())
 mono.bind("logo+f", mono.toggle_fullscreen())
 mono.bind("logo+v", mono.toggle_floating())
 mono.bind("logo+g", mono.toggle_gaps())
-mono.bind("logo+c", mono.toggle_canvas())
-mono.bind("logo+shift+c", mono.move_center())
+mono.bind("logo+c", mono.move_center())
 
 for direction, key in pairs { left = "h", down = "j", up = "k", right = "l" } do
 	mono.bind("logo+" .. key, mono.focus(direction))

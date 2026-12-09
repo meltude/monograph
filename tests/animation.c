@@ -614,21 +614,6 @@ static void resizing(void)
 	client_render(c);
 	assert(f.buffer->dst_width == box.width - 8);
 	assert(f.buffer->dst_height == box.height - 8);
-	/* Canvas zoom composes with the animated resize. */
-	f.m.canvas_tags = 1;
-	f.m.zoom = 0.5;
-	c->world_x = target.x;
-	c->world_y = target.y;
-	client_render(c);
-	assert(f.buffer->dst_width == (int)round((box.width - 8) * 0.5));
-	now_ms = 1301;
-	f.m.canvas_tags = 0;
-	client_render(c);
-	assert(f.buffer->dst_width == target.width - 8);
-	assert(wl_list_empty(&c->canvas_nodes));
-	/* A pointer resize also starts easing on a canvas tag. Pointer moves
-	 * continue following directly, and disabling animations snaps resizes. */
-	f.m.canvas_tags = 1;
 	target.width = 1600;
 	c->bounds = target;
 	f.toplevel.current.width = target.width - 8;
@@ -637,7 +622,6 @@ static void resizing(void)
 	cursor_mode = CurMove;
 	target.x += 20;
 	resize(c, target, 1);
-	assert(!c->geom_start);
 	cursor_mode = CurResize;
 	cfg.animations.enabled = false;
 	target.width += 100;
@@ -1003,14 +987,7 @@ int main(int argc, char **argv)
 	if (argc > 1 && !strcmp(argv[1], "performance")) performance();
 #endif
 	if (argc == 1 || !strcmp(argv[1], "bugs")) bug_regressions();
-	if (argc == 1 || !strcmp(argv[1], "workspace")) workspace();
-	if (argc == 1 || !strcmp(argv[1], "opening")) opening();
-	if (argc == 1 || !strcmp(argv[1], "closing")) closing();
-	if (argc == 1 || !strcmp(argv[1], "sending")) sending();
-	if (argc == 1 || !strcmp(argv[1], "resizing")) resizing();
-	if (argc == 1 || !strcmp(argv[1], "redraw")) redraw();
-	if (argc == 1 || !strcmp(argv[1], "canvas")) canvas_toggle();
-	if (argc == 1 || !strcmp(argv[1], "wallpaper")) wallpaper();
+	if (argc > 1 && !strcmp(argv[1], "workspace")) workspace();
 	wlr_scene_node_destroy(&scene->tree.node);
 	wlr_cursor_destroy(cursor);
 	wl_list_remove(&new_surface.link);

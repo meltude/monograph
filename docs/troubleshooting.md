@@ -150,16 +150,6 @@ without XWayland if server initialization fails; check standard error.
 To build without XWayland, comment those two assignments and uncomment empty
 ones in `config.mk`.
 
-## Canvas Window Is Missing
-
-Canvas windows may exist outside current viewport.
-
-- pan in opposite direction using configured canvas drag
-- zoom out with `logo+scroll`
-- disable canvas to return affected windows to dwindle layout
-
-Canvas pan/zoom currently belong to monitor, shared by its canvas tags.
-
 ## monomsg Says bad display
 
 Run `monomsg` inside mono session so `WAYLAND_DISPLAY` points to mono socket.

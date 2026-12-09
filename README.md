@@ -1,22 +1,18 @@
 # mono
 
-**Tiled by default, infinite by choice.**
+**Dwindle tiling, by default.**
 
-A lightweight Wayland compositor with dwindle tiling and infinite canvas
-workspaces.
+A lightweight Wayland compositor with cursor-aware dwindle tiling.
 
-mono gives each tag two ways to work. Keep normal dwindle tiling when you want
-automatic structure, or switch that tag into canvas mode when you want windows
-on an open, pannable, zoomable surface. Canvas state is independent per tag, so
-tiled and spatial workspaces can coexist on the same monitor.
+mono keeps workspaces simple: tiled windows follow the dwindle layout, while
+floating windows and fullscreen views remain available.
 
 ## Features
 
 - Cursor-aware dwindle tiling and directional focus
 - Drag-to-rearrange tiles with edge placement preview
-- Per-tag infinite canvas mode with pan and zoom
-- Animations through scenefx: window open/close, layout moves, workspace
-  slides, smooth canvas zoom and pan glide
+- Dwindle tiling only (no infinite canvas mode)
+- Animations through scenefx: window open/close and layout moves
 - Floating, fullscreen, gaps, smart gaps, and double borders
 - Lua 5.4 configuration with callback-driven key bindings
 - Live config reload with previous config retained after Lua errors
@@ -95,30 +91,6 @@ gaps, and newly added autostart commands, with no restart.
 See [Configuration](docs/configuration.md) and the commented
 [`examples/config.lua`](examples/config.lua).
 
-## Canvas Mode
-
-Toggle current tag between dwindle and canvas:
-
-```lua
-mono.bind("logo+c", function()
-	mono.action("togglecanvas")
-end)
-
-buttons = {
-	{ mods = {}, button = "middle", action = "canvaspan" },
-}
-```
-
-While canvas is active:
-
-- middle-drag pans viewport
-- `logo+scroll` zooms
-- windows can move beyond monitor boundaries
-- disabling canvas returns affected windows to dwindle layout
-
-Zoom scales rendered scene buffers without resizing applications. Content under
-mouse cursor stays anchored while zooming. See [Canvas Mode](docs/canvas.md).
-
 ## Documentation
 
 - [Getting Started](docs/getting-started.md): dependencies, build, install,
@@ -126,10 +98,9 @@ mouse cursor stays anchored while zooming. See [Canvas Mode](docs/canvas.md).
 - [Configuration](docs/configuration.md): Lua options, callbacks, modules, hot
   reload
 - [Actions](docs/actions.md): supported `mono.action()` names and arguments
-- [Canvas Mode](docs/canvas.md): controls, coordinate model, limitations
 - [monomsg IPC](docs/monomsg.md): query, watch, and change compositor state
 - [Troubleshooting](docs/troubleshooting.md): config, build, runtime, XWayland,
-  IPC, canvas, and memory issues
+  IPC, and memory issues
 
 ## Command Line
 
@@ -157,7 +128,6 @@ build/              compositor build output
 
 ## Roadmap
 
-- [ ] Separate trackpad scrolling from mouse-wheel canvas zoom
 - [ ] Configurable keyboard layout/keymap
 - [ ] System config fallback at `/etc/mono/config.lua`
 

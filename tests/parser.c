@@ -12,7 +12,7 @@ static void binding_regression(void)
 {
 	Config config = {0};
 	assert(!config_load("examples/config.lua", &config));
-	assert(config.nkeybinds == 62 && config.nbuttons == 4);
+	assert(config.nkeybinds == 61 && config.nbuttons == 3);
 	for (int i = 0; i < config.nkeybinds; i++)
 		assert(!config.keybinds[i].command && config.keybinds[i].lua_ref != LUA_NOREF);
 	char path[] = "/tmp/mono-bindings-test-XXXXXX";
@@ -25,14 +25,14 @@ static void binding_regression(void)
 	CfgKeybind *old = config.keybinds;
 	lua_State *old_L = g_L;
 	assert(config_load(path, &config) < 0);
-	assert(config.keybinds == old && config.nkeybinds == 62 && g_L == old_L);
+	assert(config.keybinds == old && config.nkeybinds == 61 && g_L == old_L);
 	lua_rawgeti(g_L, LUA_REGISTRYINDEX, config.keybinds[0].lua_ref);
 	assert(lua_pcall(g_L, 0, 0, 0) == LUA_OK);
 	assert(!strcmp(dispatched_action, "spawn"));
 	file = fopen(path, "w");
 	assert(file);
 	fputs("appearance={};input={};keybinds={{mods={'logo'},key='a',action='spawn',"
-		"args={'sh','-c','echo test'}}};buttons={{mods={},button='left',action='togglecanvas'}}", file);
+		"args={'sh','-c','echo test'}}};buttons={{mods={},button='left',action='togglegaps'}}", file);
 	fclose(file);
 	assert(!config_load(path, &config));
 	assert(config.nkeybinds == 1 && config.nbuttons == 1);

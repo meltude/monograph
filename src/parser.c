@@ -171,14 +171,22 @@ lua_get_color(lua_State *L, const char *key, float out[4],
 static uint32_t
 parse_modifier(const char *name)
 {
-	if (!strcmp(name, "shift")) return WLR_MODIFIER_SHIFT;
-	if (!strcmp(name, "ctrl"))  return WLR_MODIFIER_CTRL;
-	if (!strcmp(name, "alt"))   return WLR_MODIFIER_ALT;
-	if (!strcmp(name, "logo"))  return WLR_MODIFIER_LOGO;
-	if (!strcmp(name, "mod2"))  return WLR_MODIFIER_MOD2;
-	if (!strcmp(name, "mod3"))  return WLR_MODIFIER_MOD3;
-	if (!strcmp(name, "mod5"))  return WLR_MODIFIER_MOD5;
-	return 0;
+	if (!name)
+		return 0;
+	switch (name[0]) {
+	case 's': return !strcmp(name, "shift") ? WLR_MODIFIER_SHIFT : 0;
+	case 'c': return !strcmp(name, "ctrl") ? WLR_MODIFIER_CTRL : 0;
+	case 'a': return !strcmp(name, "alt") ? WLR_MODIFIER_ALT : 0;
+	case 'l': return !strcmp(name, "logo") ? WLR_MODIFIER_LOGO : 0;
+	case 'm':
+		switch (name[3]) {
+		case '2': return !strcmp(name, "mod2") ? WLR_MODIFIER_MOD2 : 0;
+		case '3': return !strcmp(name, "mod3") ? WLR_MODIFIER_MOD3 : 0;
+		case '5': return !strcmp(name, "mod5") ? WLR_MODIFIER_MOD5 : 0;
+		default: return 0;
+		}
+	default: return 0;
+	}
 }
 
 /* Read the optional "mods" string array of the table at the stack top.
@@ -289,6 +297,14 @@ parse_input(lua_State *L, CfgInput *inp)
 
 	inp->repeat_rate            = lua_get_int (L, "repeat_rate",            50);
 	inp->repeat_delay           = lua_get_int (L, "repeat_delay",           150);
+	if (inp->repeat_rate < 1) {
+		fprintf(stderr, "mono config: repeat_rate must be positive, using 50\n");
+		inp->repeat_rate = 50;
+	}
+	if (inp->repeat_delay < 0) {
+		fprintf(stderr, "mono config: repeat_delay must not be negative, using 150\n");
+		inp->repeat_delay = 150;
+	}
 	inp->tap_to_click           = lua_get_bool(L, "tap_to_click",           true);
 	inp->tap_and_drag           = lua_get_bool(L, "tap_and_drag",           true);
 	inp->drag_lock              = lua_get_bool(L, "drag_lock",              true);
@@ -301,28 +317,44 @@ parse_input(lua_State *L, CfgInput *inp)
 	char scratch[CFG_MAX_STRLEN] = {0};
 
 	lua_get_string(L, "scroll_method", scratch, sizeof(scratch));
-	if      (!strcmp(scratch, "2fg"))    inp->scroll_method = LIBINPUT_CONFIG_SCROLL_2FG;
-	else if (!strcmp(scratch, "edge"))   inp->scroll_method = LIBINPUT_CONFIG_SCROLL_EDGE;
-	else if (!strcmp(scratch, "button")) inp->scroll_method = LIBINPUT_CONFIG_SCROLL_ON_BUTTON_DOWN;
-	else                                 inp->scroll_method = LIBINPUT_CONFIG_SCROLL_2FG;
+	switch (scratch[0]) {
+	case '2': inp->scroll_method = !strcmp(scratch, "2fg") ? LIBINPUT_CONFIG_SCROLL_2FG : LIBINPUT_CONFIG_SCROLL_2FG; break;
+	case 'e': inp->scroll_method = !strcmp(scratch, "edge") ? LIBINPUT_CONFIG_SCROLL_EDGE : LIBINPUT_CONFIG_SCROLL_2FG; break;
+	case 'b': inp->scroll_method = !strcmp(scratch, "button") ? LIBINPUT_CONFIG_SCROLL_ON_BUTTON_DOWN : LIBINPUT_CONFIG_SCROLL_2FG; break;
+	default: inp->scroll_method = LIBINPUT_CONFIG_SCROLL_2FG; break;
+	}
 
 	lua_get_string(L, "accel_profile", scratch, sizeof(scratch));
-	if (!strcmp(scratch, "flat"))        inp->accel_profile = LIBINPUT_CONFIG_ACCEL_PROFILE_FLAT;
-	else                                 inp->accel_profile = LIBINPUT_CONFIG_ACCEL_PROFILE_ADAPTIVE;
+	switch (scratch[0]) {
+	case 'f': inp->accel_profile = !strcmp(scratch, "flat") ? LIBINPUT_CONFIG_ACCEL_PROFILE_FLAT : LIBINPUT_CONFIG_ACCEL_PROFILE_ADAPTIVE; break;
+	default: inp->accel_profile = LIBINPUT_CONFIG_ACCEL_PROFILE_ADAPTIVE; break;
+	}
 
 	lua_get_string(L, "click_method", scratch, sizeof(scratch));
-	if      (!strcmp(scratch, "clickfinger"))   inp->click_method = LIBINPUT_CONFIG_CLICK_METHOD_CLICKFINGER;
-	else if (!strcmp(scratch, "button_areas"))  inp->click_method = LIBINPUT_CONFIG_CLICK_METHOD_BUTTON_AREAS;
-	else                                        inp->click_method = LIBINPUT_CONFIG_CLICK_METHOD_BUTTON_AREAS;
+	switch (scratch[0]) {
+	case 'c': inp->click_method = !strcmp(scratch, "clickfinger") ? LIBINPUT_CONFIG_CLICK_METHOD_CLICKFINGER : LIBINPUT_CONFIG_CLICK_METHOD_BUTTON_AREAS; break;
+	case 'b': inp->click_method = !strcmp(scratch, "button_areas") ? LIBINPUT_CONFIG_CLICK_METHOD_BUTTON_AREAS : LIBINPUT_CONFIG_CLICK_METHOD_BUTTON_AREAS; break;
+	default: inp->click_method = LIBINPUT_CONFIG_CLICK_METHOD_BUTTON_AREAS; break;
+	}
 
 	lua_get_string(L, "send_events_mode", scratch, sizeof(scratch));
-	if      (!strcmp(scratch, "disabled"))             inp->send_events_mode = LIBINPUT_CONFIG_SEND_EVENTS_DISABLED;
-	else if (!strcmp(scratch, "disabled_on_external")) inp->send_events_mode = LIBINPUT_CONFIG_SEND_EVENTS_DISABLED_ON_EXTERNAL_MOUSE;
-	else                                               inp->send_events_mode = LIBINPUT_CONFIG_SEND_EVENTS_ENABLED;
+	switch (scratch[0]) {
+	case 'd':
+		if (!strcmp(scratch, "disabled"))
+			inp->send_events_mode = LIBINPUT_CONFIG_SEND_EVENTS_DISABLED;
+		else if (!strcmp(scratch, "disabled_on_external"))
+			inp->send_events_mode = LIBINPUT_CONFIG_SEND_EVENTS_DISABLED_ON_EXTERNAL_MOUSE;
+		else
+			inp->send_events_mode = LIBINPUT_CONFIG_SEND_EVENTS_ENABLED;
+		break;
+	default: inp->send_events_mode = LIBINPUT_CONFIG_SEND_EVENTS_ENABLED; break;
+	}
 
 	lua_get_string(L, "tap_button_map", scratch, sizeof(scratch));
-	if (!strcmp(scratch, "lmr")) inp->tap_button_map = LIBINPUT_CONFIG_TAP_MAP_LMR;
-	else                         inp->tap_button_map = LIBINPUT_CONFIG_TAP_MAP_LRM;
+	switch (scratch[0]) {
+	case 'l': inp->tap_button_map = !strcmp(scratch, "lmr") ? LIBINPUT_CONFIG_TAP_MAP_LMR : LIBINPUT_CONFIG_TAP_MAP_LRM; break;
+	default: inp->tap_button_map = LIBINPUT_CONFIG_TAP_MAP_LRM; break;
+	}
 
 	lua_pop(L, 1);
 }
@@ -498,10 +530,14 @@ parse_buttons(lua_State *L, Config *cfg)
 		if (!lua_get_mods(L, &button.mods)) { lua_pop(L, 1); continue; }
 		char name[CFG_MAX_STRLEN] = {0};
 		lua_get_string(L, "button", name, sizeof(name));
-		if (!strcmp(name, "left")) button.button = BTN_LEFT;
-		else if (!strcmp(name, "right")) button.button = BTN_RIGHT;
-		else if (!strcmp(name, "middle")) button.button = BTN_MIDDLE;
-		else button.button = (uint32_t)atoi(name);
+		if (name[0]) {
+			switch (name[0]) {
+			case 'l': button.button = !strcmp(name, "left") ? BTN_LEFT : 0; break;
+			case 'r': button.button = !strcmp(name, "right") ? BTN_RIGHT : 0; break;
+			case 'm': button.button = !strcmp(name, "middle") ? BTN_MIDDLE : 0; break;
+			default: button.button = (uint32_t)atoi(name); break;
+			}
+		}
 		if (!(button.command = parse_command(L)))
 			return 0;
 		CfgButton *buttons = realloc(cfg->buttons, (cfg->nbuttons + 1) * sizeof(*buttons));
@@ -775,8 +811,6 @@ register_mono_api(lua_State *L)
 	register_mono_action(L, "move_to_monitor", "tagmon");
 	register_mono_action(L, "layout", "setlayout");
 	register_mono_action(L, "move_resize", "moveresize");
-	register_mono_action(L, "toggle_canvas", "togglecanvas");
-	register_mono_action(L, "canvas_pan", "canvaspan");
 	register_mono_action(L, "move_center", "movecenter");
 	register_mono_action(L, "vt", "chvt");
 	lua_setglobal(L, "mono");
@@ -819,10 +853,12 @@ config_load(const char *path, Config *out)
 	lua_getglobal(L, "log_level");
 	if (lua_isstring(L, -1)) {
 		const char *ll = lua_tostring(L, -1);
-		if      (!strcmp(ll, "silent")) cfg->log_level = WLR_SILENT;
-		else if (!strcmp(ll, "info"))   cfg->log_level = WLR_INFO;
-		else if (!strcmp(ll, "debug"))  cfg->log_level = WLR_DEBUG;
-		else                            cfg->log_level = WLR_ERROR;
+		switch (ll[0]) {
+		case 's': cfg->log_level = !strcmp(ll, "silent") ? WLR_SILENT : WLR_ERROR; break;
+		case 'i': cfg->log_level = !strcmp(ll, "info") ? WLR_INFO : WLR_ERROR; break;
+		case 'd': cfg->log_level = !strcmp(ll, "debug") ? WLR_DEBUG : WLR_ERROR; break;
+		default: cfg->log_level = WLR_ERROR; break;
+		}
 	} else {
 		cfg->log_level = WLR_ERROR;
 	}
