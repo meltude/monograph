@@ -14,6 +14,7 @@ static void binding_regression(void)
 	assert(!config_load("examples/config.lua", &config));
 	assert(config.nkeybinds == 61 && config.nbuttons == 3);
 	assert(!strcmp(config.input.xkb_layout, "us"));
+	assert(config.appearance.gaps == 0);
 	for (int i = 0; i < config.nkeybinds; i++)
 		assert(!config.keybinds[i].command && config.keybinds[i].lua_ref != LUA_NOREF);
 	char path[] = "/tmp/mono-bindings-test-XXXXXX";

@@ -611,21 +611,6 @@ config_resolve_path(char *buf, size_t bufsz)
 		return buf;
 	}
 
-	/* Backward-compatible legacy location. */
-	const char *xdg = getenv("XDG_CONFIG_HOME");
-	const char *home = getenv("HOME");
-	char legacy[1024];
-	if (xdg && *xdg)
-		snprintf(legacy, sizeof(legacy), "%s/mono/config.lua", xdg);
-	else {
-		if (!home) home = "/root";
-		snprintf(legacy, sizeof(legacy), "%s/.config/mono/config.lua", home);
-	}
-	if (access(legacy, R_OK) == 0) {
-		snprintf(buf, bufsz, "%s", legacy);
-		return buf;
-	}
-
 	const char *system_path = "/etc/monograph/config.lua";
 	if (access(system_path, R_OK) == 0) {
 		snprintf(buf, bufsz, "%s", system_path);

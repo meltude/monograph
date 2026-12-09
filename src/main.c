@@ -3507,6 +3507,7 @@ setup(void)
 			config_resolve_path(cfgpath, sizeof(cfgpath));
 			path = cfgpath;
 		}
+		fprintf(stderr, "monograph config: loading '%s'\n", path);
 		if (config_load(path, &cfg) < 0)
 			die("failed to load config from '%s'", path);
 		if (debug_override)

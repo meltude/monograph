@@ -30,10 +30,45 @@ and XCB when XWayland is enabled. Full package details live in
 
 ### Nix
 
+Development shell:
+
 ```sh
 nix develop
 make
 ```
+
+Run the package directly:
+
+```sh
+nix run .
+```
+
+#### NixOS module
+
+This flake provides a NixOS module; it does not provide Home Manager configuration.
+
+```nix
+{
+  imports = [ monograph.inputs.self.nixosModules.default ];
+
+  programs.monograph = {
+    enable = true;
+    gaps = 0;
+    innerBorderPx = 2;
+    outerBorderPx = 2;
+    autostart = [ "waybar" ];
+
+    extraConfig = ''
+      monograph.bind("logo+c", monograph.move_center())
+    '';
+  };
+}
+```
+
+The module generates `/etc/monograph/config.lua`. It also installs `monograph`,
+`monoctl`, and `monograph-autostart`, and registers Monograph as a Wayland
+session. Available NixOS options include appearance, animations, input/XKB,
+monitor rules, window rules, and arbitrary `extraConfig` Lua.
 
 ### Other Systems
 

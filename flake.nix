@@ -7,23 +7,37 @@
   };
 
   outputs = { self, nixpkgs, flake-utils }:
+    let
+      monographOverlay = final: prev: {
+        monograph = final.callPackage ./nix/packages/monograph.nix {
+          src = self;
+        };
+        monoctl = final.runCommand "monoctl" { } ''
+          mkdir -p $out/bin
+          ln -s ${final.monograph}/bin/monoctl $out/bin/monoctl
+        '';
+      };
+
+      monographModule = { ... }: {
+        nixpkgs.overlays = [ monographOverlay ];
+        imports = [ ./nix/modules/monograph.nix ];
+      };
+    in
     flake-utils.lib.eachDefaultSystem (system:
       let
-        pkgs = nixpkgs.legacyPackages.${system};
-      in
-      {
-        packages.default = pkgs.stdenv.mkDerivation rec {
-          pname = "monograph";
-          version = "0.1";
+        pkgs = import nixpkgs {
+          inherit system;
+          overlays = [ monographOverlay ];
+        };
+      in {
+        packages = {
+          default = pkgs.monograph;
+          monograph = pkgs.monograph;
+          monoctl = pkgs.monoctl;
+        };
 
-          src = self;
-
-          nativeBuildInputs = with pkgs; [
-            pkg-config
-            wayland-scanner
-            wayland-protocols
-          ];
-
+        devShells.default = pkgs.mkShell {
+          nativeBuildInputs = with pkgs; [ pkg-config wayland-scanner wayland-protocols gdb ];
           buildInputs = with pkgs; [
             wayland
             wlroots_0_20
@@ -37,31 +51,15 @@
             libxcb
             libxcb-wm
           ];
-
-          enableParallelBuilding = true;
-
-          postPatch = ''
-            substituteInPlace Makefile \
-              --replace '$(DESTDIR)/etc/monograph' '$(DESTDIR)$(PREFIX)/etc/monograph'
-          '';
-
-          makeFlags = [ "PREFIX=${placeholder "out"}" ];
-
-          meta = with pkgs.lib; {
-            description = "A lightweight Wayland compositor with dwindle tiling";
-            license = with licenses; [ gpl3Only mit isc ];
-            platforms = platforms.linux;
-            mainProgram = "monograph";
-          };
-        };
-
-        devShells.default = pkgs.mkShell {
-          inputsFrom = [ self.packages.${system}.default ];
-          packages = with pkgs; [ pkg-config gdb ];
         };
 
         apps.default = flake-utils.lib.mkApp {
-          drv = self.packages.${system}.default;
+          drv = pkgs.monograph;
         };
-      });
+      }) // {
+        overlays.default = monographOverlay;
+        overlays.monograph = monographOverlay;
+        nixosModules.default = monographModule;
+        nixosModules.monograph = monographModule;
+      };
 }
