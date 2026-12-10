@@ -418,10 +418,9 @@ parse_monitors(lua_State *L, Config *cfg)
 		cfg->nmonitors = 1;
 		CfgMonitorRule *m = &cfg->monitors[0];
 		memset(m, 0, sizeof(*m));
-		m->mfact   = 0.55f;
+		m->mfact = 0.55f;
 		m->nmaster = 1;
-		m->scale   = 1.0f;
-		strcpy(m->layout, "dwindle");
+		m->scale = 1.0f;
 		m->x = m->y = -1;
 		return;
 	}
@@ -440,14 +439,12 @@ parse_monitors(lua_State *L, Config *cfg)
 			strncpy(m->name, lua_tostring(L, -1), sizeof(m->name)-1);
 		lua_pop(L, 1);
 
-		m->mfact   = (float)lua_get_double(L, "mfact",   0.55);
-		m->nmaster =        lua_get_int   (L, "nmaster", 1);
-		m->scale   = (float)lua_get_double(L, "scale",   1.0);
-		m->x       =        lua_get_int   (L, "x",       -1);
-		m->y       =        lua_get_int   (L, "y",       -1);
-		m->transform =      lua_get_int   (L, "transform", 0);
-		lua_get_string(L, "layout", m->layout, sizeof(m->layout));
-		if (!m->layout[0]) strcpy(m->layout, "dwindle");
+		m->mfact = (float)lua_get_double(L, "mfact", 0.55);
+		m->nmaster = lua_get_int(L, "nmaster", 1);
+		m->scale = (float)lua_get_double(L, "scale", 1.0);
+		m->x = lua_get_int(L, "x", -1);
+		m->y = lua_get_int(L, "y", -1);
+		m->transform = lua_get_int(L, "transform", 0);
 
 		lua_pop(L, 1);
 	}
@@ -519,13 +516,27 @@ parse_keybinds(lua_State *L, Config *cfg)
 		if (!lua_istable(L, -1)) { lua_pop(L, 1); continue; }
 		CfgKeybind kb = {.lua_ref = LUA_NOREF};
 		if (!lua_get_mods(L, &kb.mods)) { lua_pop(L, 1); continue; }
-		char keyname[CFG_MAX_STRLEN] = {0};
-		lua_get_string(L, "key", keyname, sizeof(keyname));
-		kb.key = xkb_keysym_from_name(keyname, XKB_KEYSYM_CASE_INSENSITIVE);
-		if (kb.key == XKB_KEY_NoSymbol) {
-			fprintf(stderr, "monograph config: unknown key '%s', skipping bind\n", keyname);
+		int keycode = lua_get_int(L, "keycode", 0);
+		if (keycode < 0) {
+			fprintf(stderr, "monograph config: invalid keycode %d, skipping bind\n",
+			        keycode);
 			lua_pop(L, 1);
 			continue;
+		}
+		if (keycode > 0) {
+			kb.keycode = (uint32_t)keycode;
+		} else {
+			char keyname[CFG_MAX_STRLEN] = {0};
+			lua_get_string(L, "key", keyname, sizeof(keyname));
+			kb.key = xkb_keysym_from_name(keyname,
+					XKB_KEYSYM_CASE_INSENSITIVE);
+			if (kb.key == XKB_KEY_NoSymbol) {
+				fprintf(stderr,
+				        "monograph config: unknown key '%s', skipping bind\n",
+				        keyname);
+				lua_pop(L, 1);
+				continue;
+			}
 		}
 		if (!(kb.command = parse_command(L)))
 			return 0;
@@ -731,10 +742,24 @@ l_mono_bind(lua_State *L)
 		tok = next;
 	}
 
-	kb->key = xkb_keysym_from_name(last, XKB_KEYSYM_CASE_INSENSITIVE);
-	if (kb->key == XKB_KEY_NoSymbol) {
-		fprintf(stderr, "monograph config: unknown key '%s' in mono.bind, skipping\n", last);
-		return 0;
+	if (!strncmp(last, "keycode:", 8) || !strncmp(last, "code:", 5)) {
+		const char *text = last + (last[0] == 'k' ? 8 : 5);
+		char *end;
+		unsigned long code;
+
+		errno = 0;
+		code = strtoul(text, &end, 10);
+		if (errno == ERANGE || *end || code == 0 || code > XKB_KEYCODE_MAX)
+			return luaL_error(L, "invalid keycode '%s'", last);
+		kb->keycode = (uint32_t)code;
+	} else {
+		kb->key = xkb_keysym_from_name(last, XKB_KEYSYM_CASE_INSENSITIVE);
+		if (kb->key == XKB_KEY_NoSymbol) {
+			fprintf(stderr,
+			        "monograph config: unknown key '%s' in mono.bind, skipping\n",
+			        last);
+			return 0;
+		}
 	}
 
 	CfgKeybind *bindings = realloc(cfg->keybinds, (cfg->nkeybinds + 1) * sizeof(*bindings));

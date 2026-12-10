@@ -40,8 +40,8 @@ monograph.config {
 	},
 }
 
-monograph.monitor { name = "eDP-1", layout = "dwindle", scale = 2, x = 0, y = 0 }
-monograph.monitor { name = nil, layout = "dwindle", scale = 1, x = -1, y = -1 }
+monograph.monitor { name = "eDP-1", scale = 2, x = 0, y = 0 }
+monograph.monitor { name = nil, scale = 1, x = -1, y = -1 }
 monograph.rule { app_id = "org.gimp.GIMP", floating = true, monitor = -1 }
 monograph.autostart("waybar")
 monograph.bind("logo+1", monograph.view(tag(1)))
@@ -94,7 +94,7 @@ monitor. Both settings reload live.
 ## Ordered Builders
 
 ```lua
-monograph.monitor { name = "HDMI-A-1", layout = "><>", scale = 1, x = -1, y = -1 }
+monograph.monitor { name = "HDMI-A-1", scale = 1, x = -1, y = -1 }
 monograph.rule { app_id = "firefox", tags = 1 << 1, floating = false, monitor = 0 }
 monograph.button { mods = { "logo" }, button = "left", action = "moveresize", args = { "move" } }
 monograph.autostart("mako")
@@ -138,8 +138,10 @@ Factories: `spawn`, `kill_client`, `toggle_floating`, `toggle_fullscreen`,
 
 Factory arguments become action strings; numbers are converted to strings. Use
 `monograph.action(name, ...)` inside callbacks for dynamic behavior. Binding combos are
-`modifier+...+XKB-keysym`, case-insensitive. See [Actions](actions.md) for action
-arguments.
+`modifier+...+XKB-keysym`, case-insensitive, and match the same physical key across all
+configured keyboard layouts. For an explicit physical key use `logo+keycode:38`
+(XKB keycode, Linux evdev code + 8). Legacy `keybinds` entries accept the same choice
+via `key = "a"` or `keycode = 38`. See [Actions](actions.md) for action arguments.
 
 ## Legacy Compatibility
 
@@ -177,6 +179,6 @@ and callbacks; errors retain the prior config. Everything applies without a rest
   otherwise each monitor keeps its `togglegaps` state
 - border sizes and colors on existing windows, root and fullscreen backgrounds
 - monitor rules: a monitor whose matching rule changed gets its scale, transform,
-  position, and layout re-applied; unchanged rules leave runtime layout switches alone
+  and position re-applied; unchanged rules leave runtime state alone
 - autostart: newly added commands run; existing ones do not rerun, and removed
   ones keep running until stopped by hand

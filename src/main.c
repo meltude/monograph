@@ -215,11 +215,13 @@ typedef struct {
 	const Arg arg;
 } Key;
 
+#define KEYBOARD_MAX_KEYSYMS 8
+
 typedef struct {
 	struct wlr_keyboard_group *wlr_group;
 
 	int nsyms;
-	const xkb_keysym_t *keysyms; /* invalid if nsyms == 0 */
+	xkb_keysym_t keysyms[KEYBOARD_MAX_KEYSYMS]; /* invalid if nsyms == 0 */
 	xkb_keycode_t keycode; /* physical key that started key repeat */
 	uint32_t mods; /* invalid if nsyms == 0 */
 	struct wl_event_source *key_repeat_source;
@@ -474,7 +476,7 @@ static void fullscreennotify(struct wl_listener *listener, void *data);
 static void gpureset(struct wl_listener *listener, void *data);
 static void handlesig(int signo);
 static void inputdevice(struct wl_listener *listener, void *data);
-static int keybinding(uint32_t mods, xkb_keysym_t sym);
+static int keybinding(uint32_t mods, xkb_keysym_t sym, uint32_t keycode);
 static void keypress(struct wl_listener *listener, void *data);
 static void keypressmod(struct wl_listener *listener, void *data);
 static int keyrepeat(void *data);
@@ -908,7 +910,6 @@ on_config_reload(Config *newcfg, void *ud)
 		struct wlr_keyboard *keyboard = &group->wlr_group->keyboard;
 
 		group->nsyms = 0;
-		group->keysyms = NULL;
 		if (group->key_repeat_source)
 			wl_event_source_timer_update(group->key_repeat_source, 0);
 		wlr_keyboard_set_repeat_info(keyboard,

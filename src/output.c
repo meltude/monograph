@@ -469,32 +469,22 @@ monrule_equal(const CfgMonitorRule *a, const CfgMonitorRule *b)
 		return a == b;
 	return !strcmp(a->name, b->name) && a->mfact == b->mfact
 			&& a->nmaster == b->nmaster && a->scale == b->scale
-			&& !strcmp(a->layout, b->layout) && a->transform == b->transform
+			&& a->transform == b->transform
 			&& a->x == b->x && a->y == b->y;
 }
 
 
-/* Set m's layout state from rule r and stage its scale and transform in
- * state. A NULL rule gets the defaults of the implicit rule
+/* Set m's fixed dwindle layout state from rule r and stage its scale and
+ * transform in state. A NULL rule gets the defaults of the implicit rule
  * parse_monitors() adds when the config has no monitors table. */
 void
 applymonrule(Monitor *m, const CfgMonitorRule *r, struct wlr_output_state *state)
 {
-	const char *layout = r ? r->layout : "dwindle";
-
 	m->mfact = r ? r->mfact : 0.55f;
 	m->nmaster = r ? r->nmaster : 1;
-	m->lt[0] = &layouts[0]; /* unknown layout name: floating */
-	for (size_t i = 0; i < LENGTH(layouts); i++) {
-		if ((layouts[i].symbol && !strcmp(layout, layouts[i].symbol))
-				|| (!strcmp(layout, "dwindle") && layouts[i].arrange == dwindle)) {
-			m->lt[0] = &layouts[i];
-			break;
-		}
-	}
-	m->lt[1] = &layouts[LENGTH(layouts) > 1 && m->lt[0] != &layouts[1]];
+	m->lt[0] = m->lt[1] = &layouts[0];
 	m->sellt = 0;
-	snprintf(m->ltsymbol, sizeof(m->ltsymbol), "%s", m->lt[0]->symbol);
+	snprintf(m->ltsymbol, sizeof(m->ltsymbol), "%s", layouts[0].symbol);
 	wlr_output_state_set_scale(state, r ? r->scale : 1.0f);
 	wlr_output_state_set_transform(state, r ? r->transform : WL_OUTPUT_TRANSFORM_NORMAL);
 }

@@ -51,7 +51,7 @@ monograph.config {
 
 -- First matching output rule wins. `name = nil` is the catch-all.
 monograph.monitor {
-	name = nil, layout = "dwindle", mfact = 0.55, nmaster = 1,
+	name = nil, mfact = 0.55, nmaster = 1,
 	scale = 1.0, transform = 0, x = -1, y = -1,
 }
 
@@ -72,6 +72,8 @@ monograph.button { mods = { "logo" }, button = "left", action = "moveresize", ar
 monograph.button { mods = { "logo" }, button = "right", action = "moveresize", args = { "resize" } }
 monograph.button { mods = { "logo" }, button = "middle", action = "togglefloating" }
 
+-- Bindings match the physical key across all configured keyboard layouts.
+-- Use "logo+keycode:38" when you need an explicit XKB keycode (evdev code + 8).
 -- Action factories make common bindings declarative.
 monograph.bind("logo+return", monograph.spawn(terminal))
 monograph.bind("logo+space", monograph.spawn(table.unpack(launcher)))

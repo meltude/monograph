@@ -83,7 +83,6 @@ typedef struct {
 	float mfact;
 	int   nmaster;
 	float scale;
-	char  layout[CFG_MAX_STRLEN]; /* "dwindle", "floating", etc. */
 	int   transform;              /* WL_OUTPUT_TRANSFORM_* */
 	int   x, y;                   /* -1,-1 = autoconfigure */
 } CfgMonitorRule;
@@ -99,6 +98,7 @@ typedef struct {
 typedef struct {
 	uint32_t mods;                         /* WLR_MODIFIER_* bitmask */
 	uint32_t key;                          /* XKB keysym */
+	uint32_t keycode;                      /* XKB keycode, 0 = use keysym */
 	CfgCommand *command;                  /* only legacy action bindings */
 	int      lua_ref;                      /* LUA_NOREF unless bound via mono.bind() */
 } CfgKeybind;

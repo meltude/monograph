@@ -90,6 +90,35 @@ static void input_defaults_regression(void)
 	unlink(path);
 }
 
+static void keycode_regression(void)
+{
+	char path[] = "/tmp/mono-keycode-test-XXXXXX";
+	int fd = mkstemp(path);
+	assert(fd >= 0);
+	FILE *file = fdopen(fd, "w");
+	assert(file);
+	fputs("appearance = {}\n"
+	      "keybinds = {{ mods = {'logo'}, keycode = 38, "
+	      "action = 'togglegaps' }}\n"
+	      "mono.bind('logo+keycode:52', function() end)\n", file);
+	fclose(file);
+
+	Config config = {0};
+	assert(!config_load(path, &config));
+	assert(config.nkeybinds == 2);
+	/* mono.bind entries are created during dofile; the legacy table is
+	 * appended afterwards. */
+	assert(config.keybinds[0].keycode == 52);
+	assert(config.keybinds[0].key == XKB_KEY_NoSymbol);
+	assert(config.keybinds[0].lua_ref != LUA_NOREF);
+	assert(config.keybinds[1].keycode == 38);
+	assert(config.keybinds[1].key == XKB_KEY_NoSymbol);
+	config_finish(&config);
+	lua_close(g_L);
+	g_L = NULL;
+	unlink(path);
+}
+
 static void write_config(const char *path, unsigned gaps)
 {
 	FILE *f = fopen(path, "w");
@@ -227,6 +256,7 @@ int main(void)
 {
 	binding_regression();
 	input_defaults_regression();
+	keycode_regression();
 	watch_regression();
 	autostart_regression();
 	puts("parser regressions passed");

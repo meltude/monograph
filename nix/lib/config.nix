@@ -13,8 +13,8 @@ let
       name = if monitor.name == null then "nil" else luaString monitor.name;
     in ''
       monograph.monitor {
-      	name = ${name}, layout = ${luaString monitor.layout}, mfact = ${toString monitor.mfact}, nmaster = ${toString monitor.nmaster},
-      	scale = ${toString monitor.scale}, transform = ${toString monitor.transform}, x = ${toString monitor.x}, y = ${toString monitor.y},
+        name = ${name}, mfact = ${toString monitor.mfact}, nmaster = ${toString monitor.nmaster},
+        scale = ${toString monitor.scale}, transform = ${toString monitor.transform}, x = ${toString monitor.x}, y = ${toString monitor.y},
       }
     '';
 

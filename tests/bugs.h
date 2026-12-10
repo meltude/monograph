@@ -105,7 +105,7 @@ static void bug_actions_and_status(void)
 	wl_list_init(&kb_group->destroy.link);
 	const xkb_keysym_t sym = XKB_KEY_a;
 	kb_group->nsyms = 1;
-	kb_group->keysyms = &sym;
+	kb_group->keysyms[0] = sym;
 	cfg.nkeybinds = 1;
 	CfgCommand command = {.action = "togglegaps"};
 	CfgKeybind binding = {.key = sym, .lua_ref = LUA_NOREF, .command = &command};
@@ -125,6 +125,15 @@ static void bug_actions_and_status(void)
 	assert(keybinding_layout_independent(0,
 			&kb_group->wlr_group->keyboard, a_key));
 	assert(f.m.gaps != gaps);
+	/* An explicit keycode binding ignores the layout entirely. */
+	binding.key = XKB_KEY_NoSymbol;
+	binding.keycode = (uint32_t)a_key;
+	gaps = f.m.gaps;
+	assert(keybinding(0, XKB_KEY_NoSymbol, a_key));
+	assert(f.m.gaps != gaps);
+	assert(!keybinding(0, XKB_KEY_NoSymbol, a_key + 1));
+	binding.keycode = 0;
+	binding.key = sym;
 	cfg.nkeybinds = 0;
 	cfg.keybinds = NULL;
 

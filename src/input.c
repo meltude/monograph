@@ -324,25 +324,33 @@ inputdevice(struct wl_listener *listener, void *data)
 
 
 int
-keybinding(uint32_t mods, xkb_keysym_t sym)
+keybinding(uint32_t mods, xkb_keysym_t sym, uint32_t keycode)
 {
-	/* Later bindings replace earlier bindings for the same combo. */
+	/* Later bindings replace earlier bindings for the same combo. A keycode
+	 * binding matches the physical key; a keysym binding matches the symbol
+	 * produced by the active layout. */
 	for (int i = cfg.nkeybinds - 1; i >= 0; i--) {
 		const CfgKeybind *k = &cfg.keybinds[i];
-		if (CLEANMASK(mods) == CLEANMASK(k->mods)
-				&& xkb_keysym_to_lower(sym) == xkb_keysym_to_lower(k->key)) {
-			if (k->lua_ref != LUA_NOREF) {
-				lua_rawgeti(g_L, LUA_REGISTRYINDEX, k->lua_ref);
-				if (lua_pcall(g_L, 0, 0, 0) != LUA_OK) {
-					fprintf(stderr, "monograph: lua keybind error: %s\n",
-					        lua_tostring(g_L, -1));
-					lua_pop(g_L, 1);
-				}
-			} else {
-				dispatch_action(k->command->action, k->command->args, k->command->nargs);
-			}
-			return 1;
+		if (CLEANMASK(mods) != CLEANMASK(k->mods))
+			continue;
+		if (k->keycode) {
+			if (keycode != k->keycode)
+				continue;
+		} else if (k->key == XKB_KEY_NoSymbol
+				|| xkb_keysym_to_lower(sym) != xkb_keysym_to_lower(k->key)) {
+			continue;
 		}
+		if (k->lua_ref != LUA_NOREF) {
+			lua_rawgeti(g_L, LUA_REGISTRYINDEX, k->lua_ref);
+			if (lua_pcall(g_L, 0, 0, 0) != LUA_OK) {
+				fprintf(stderr, "monograph: lua keybind error: %s\n",
+				        lua_tostring(g_L, -1));
+				lua_pop(g_L, 1);
+			}
+		} else {
+			dispatch_action(k->command->action, k->command->args, k->command->nargs);
+		}
+		return 1;
 	}
 	return 0;
 }
@@ -359,6 +367,9 @@ keybinding_layout_independent(uint32_t mods, struct wlr_keyboard *keyboard,
 	xkb_layout_index_t nlayouts =
 			xkb_keymap_num_layouts_for_key(keymap, keycode);
 
+	/* Keycode bindings work even when the key produces no keysym. */
+	if (keybinding(mods, XKB_KEY_NoSymbol, keycode))
+		return 1;
 	for (xkb_layout_index_t layout = 0; layout < nlayouts; layout++) {
 		xkb_level_index_t nlevels =
 				xkb_keymap_num_levels_for_key(keymap, keycode, layout);
@@ -371,7 +382,7 @@ keybinding_layout_independent(uint32_t mods, struct wlr_keyboard *keyboard,
 					keycode, layout, level, &syms);
 
 			for (int i = 0; i < nsyms; i++)
-				if (keybinding(mods, syms[i]))
+				if (keybinding(mods, syms[i], keycode))
 					return 1;
 		}
 	}
@@ -441,10 +452,10 @@ keypress(struct wl_listener *listener, void *data)
 	  * working while a non-English layout is active. */
 	if (!locked && event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
 		for (i = 0; i < nsyms && !handled; i++)
-			handled = keybinding(mods, syms[i]);
+			handled = keybinding(mods, syms[i], keycode);
 		if (!handled) {
 			for (i = 0; i < base_nsyms && !handled; i++)
-				handled = keybinding(mods, base_syms[i]);
+				handled = keybinding(mods, base_syms[i], keycode);
 		}
 		if (!handled)
 			handled = keybinding_layout_independent(mods,
@@ -452,10 +463,14 @@ keypress(struct wl_listener *listener, void *data)
 	}
 
 	if (handled && group->wlr_group->keyboard.repeat_info.delay > 0) {
+		int repeat_nsyms = MIN(base_nsyms, KEYBOARD_MAX_KEYSYMS);
+
 		group->mods = mods;
-		group->keysyms = base_syms;
+		if (repeat_nsyms > 0)
+			memcpy(group->keysyms, base_syms,
+					sizeof(group->keysyms[0]) * repeat_nsyms);
 		group->keycode = keycode;
-		group->nsyms = base_nsyms;
+		group->nsyms = repeat_nsyms;
 		wl_event_source_timer_update(group->key_repeat_source,
 				group->wlr_group->keyboard.repeat_info.delay);
 	} else {
@@ -503,7 +518,7 @@ keyrepeat(void *data)
 			1000 / group->wlr_group->keyboard.repeat_info.rate);
 
 	for (int i = 0; i < group->nsyms && !handled; i++)
-		handled = keybinding(group->mods, group->keysyms[i]);
+		handled = keybinding(group->mods, group->keysyms[i], group->keycode);
 	if (!handled)
 		keybinding_layout_independent(group->mods,
 				&group->wlr_group->keyboard, group->keycode);

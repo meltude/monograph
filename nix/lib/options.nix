@@ -130,7 +130,6 @@
     type = lib.types.listOf (lib.types.submodule {
       options = {
         name = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; };
-        layout = lib.mkOption { type = lib.types.str; default = "dwindle"; };
         mfact = lib.mkOption { type = lib.types.float; default = 0.55; };
         nmaster = lib.mkOption { type = lib.types.int; default = 1; };
         scale = lib.mkOption { type = lib.types.float; default = 1.0; };

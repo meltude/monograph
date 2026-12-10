@@ -152,7 +152,7 @@ Example monitor rule:
 ```nix
 programs.monograph.monitors = [
   { name = "eDP-1"; scale = 2; }
-  { name = null; layout = "dwindle"; }
+  { name = null; }
 ];
 ```
 
