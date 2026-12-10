@@ -134,10 +134,10 @@ All three modules expose the same options:
 - `rules` (list of window rules)
 
 `defaultBindings = true` generates the standard bindings, including `logo+T`
-for the terminal and `logo+Space` for the launcher. `logo` means the
-Super/Windows key.
+for the terminal and `logo+Space` for the launcher. `logo+Shift+arrow` moves
+the focused window (tiled or floating). `logo` means the Super/Windows key.
 
-`resizeMode = { enable = true; amount = 10; unit = "ppt"; }` adds a Sway-style
+`resizeMode = { enable = true; amount = 10; unit = "px"; }` adds a Sway-style
 modal resize mode: `logo+r`, then `h/j/k/l` or arrow keys, with `Return` or
 `Escape` returning to normal mode.
 

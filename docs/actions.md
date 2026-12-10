@@ -73,7 +73,8 @@ The third argument to `monograph.bind` also takes a mode directly:
 
 ### `togglefloating`
 
-Toggle focused window between tiled and floating state.
+Toggle focused window between tiled and floating state. A window keeps its
+current size and position, so a tiled window floats at the size of its tile.
 
 ```lua
 monograph.action("togglefloating")
@@ -177,7 +178,19 @@ monograph.action("split", "toggle")
 - `horizontal` / `h`: put the focused tile and its sibling side by side.
 - `vertical` / `v`: stack them.
 - `toggle` / `t`: flip the current orientation.
-- `none` / `n`: not supported by dwindle (there is no tabbed/flattened split).
+- `none` / `n`: rejected with an error; dwindle has no tabbed or flattened
+  split.
+
+Flipping the axis resets that split to an even ratio, so a width ratio tuned
+for the old orientation does not leak into the new one. Only the focused
+tile's parent changes. `split` does nothing when the focused client is
+floating or fullscreen, has no tiled sibling, or the argument is unknown.
+
+The next window opened next to a tile in a split pair honors that orientation,
+so `split vertical` followed by opening a window stacks it. The pair created
+for the new window is not itself pinned: when a window opens next to it,
+dwindle's usual aspect-based rule applies again. Run `split` again to force a
+direction for that pair too.
 
 ### `togglegaps`
 

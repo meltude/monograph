@@ -47,10 +47,17 @@ let
     monograph.bind("logo+v", monograph.toggle_floating())
     monograph.bind("logo+g", monograph.toggle_gaps())
     monograph.bind("logo+c", monograph.move_center())
+    monograph.bind("logo+ctrl+v", monograph.split("vertical"))
+    monograph.bind("logo+ctrl+s", monograph.split("horizontal"))
+    monograph.bind("logo+ctrl+t", monograph.split("toggle"))
 
     for direction, key in pairs { left = "h", down = "j", up = "k", right = "l" } do
       monograph.bind("logo+" .. key, monograph.focus(direction))
       monograph.bind("logo+shift+" .. key, monograph.swap(direction))
+    end
+
+    for direction, key in pairs { left = "Left", down = "Down", up = "Up", right = "Right" } do
+      monograph.bind("logo+shift+" .. key, monograph.move(direction))
     end
 
     monograph.bind("logo+bracketleft", monograph.view_shift(-1))

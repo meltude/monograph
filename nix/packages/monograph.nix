@@ -58,14 +58,8 @@ stdenv.mkDerivation rec {
     install -Dm555 ${../scripts/monograph-autostart.sh} \
       $out/bin/monograph-autostart
 
-    mkdir -p $out/share/wayland-sessions
-    cat > $out/share/wayland-sessions/monograph.desktop <<'EOF'
-[Desktop Entry]
-Name=Monograph
-Comment=Dwindle tiling Wayland compositor
-Exec=monograph
-Type=Application
-EOF
+    install -Dm644 ${../../share/wayland-sessions/monograph.desktop} \
+      $out/share/wayland-sessions/monograph.desktop
   '';
 
   meta = with lib; {

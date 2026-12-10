@@ -73,8 +73,9 @@ Override it when needed:
 sudo make PREFIX=/usr make install
 ```
 
-Installation adds `monograph` and `monoctl` to `PREFIX/bin`. A fallback example
-configuration is installed under `/etc/monograph/config.lua`.
+Installation adds `monograph` and `monoctl` to `PREFIX/bin`, a Wayland session
+entry at `PREFIX/share/wayland-sessions/monograph.desktop`, and a fallback
+example configuration under `/etc/monograph/config.lua`.
 
 ## Create User Configuration
 

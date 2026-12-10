@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Monograph
+Comment=Dwindle tiling Wayland compositor
+Exec=monograph
+Type=Application
+DesktopNames=monograph
+Keywords=wayland;tiling;compositor;dwindle;

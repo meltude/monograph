@@ -88,26 +88,32 @@ monograph.bind("logo+c", monograph.move_center())
 -- Modal resize mode, Sway-style. Press logo+r, then h/j/k/l to resize.
 monograph.bind("logo+r", monograph.mode("resize"))
 monograph.mode_block("resize", function()
-	monograph.bind("h", monograph.resize("shrink", "width", 10, "ppt"))
-	monograph.bind("l", monograph.resize("grow", "width", 10, "ppt"))
-	monograph.bind("k", monograph.resize("shrink", "height", 10, "ppt"))
-	monograph.bind("j", monograph.resize("grow", "height", 10, "ppt"))
-	monograph.bind("Left", monograph.resize("shrink", "width", 10, "ppt"))
-	monograph.bind("Right", monograph.resize("grow", "width", 10, "ppt"))
-	monograph.bind("Up", monograph.resize("shrink", "height", 10, "ppt"))
-	monograph.bind("Down", monograph.resize("grow", "height", 10, "ppt"))
+	monograph.bind("h", monograph.resize("shrink", "width", 10, "px"))
+	monograph.bind("l", monograph.resize("grow", "width", 10, "px"))
+	monograph.bind("k", monograph.resize("shrink", "height", 10, "px"))
+	monograph.bind("j", monograph.resize("grow", "height", 10, "px"))
+	monograph.bind("Left", monograph.resize("shrink", "width", 10, "px"))
+	monograph.bind("Right", monograph.resize("grow", "width", 10, "px"))
+	monograph.bind("Up", monograph.resize("shrink", "height", 10, "px"))
+	monograph.bind("Down", monograph.resize("grow", "height", 10, "px"))
 	monograph.bind("Return", monograph.mode("default"))
 	monograph.bind("Escape", monograph.mode("default"))
 end)
 
--- Change the focused tile's dwindle split orientation.
--- monograph.bind("logo+ctrl+v", monograph.split("vertical"))
--- monograph.bind("logo+ctrl+s", monograph.split("horizontal"))
--- monograph.bind("logo+ctrl+t", monograph.split("toggle"))
+-- Change the focused tile's dwindle split orientation. The next window
+-- opened next to the pair follows it.
+monograph.bind("logo+ctrl+v", monograph.split("vertical"))
+monograph.bind("logo+ctrl+s", monograph.split("horizontal"))
+monograph.bind("logo+ctrl+t", monograph.split("toggle"))
 
 for direction, key in pairs { left = "h", down = "j", up = "k", right = "l" } do
 	monograph.bind("logo+" .. key, monograph.focus(direction))
 	monograph.bind("logo+shift+" .. key, monograph.swap(direction))
+end
+
+-- Sway-style movement, including floating clients and output edges.
+for direction, key in pairs { left = "Left", down = "Down", up = "Up", right = "Right" } do
+	monograph.bind("logo+shift+" .. key, monograph.move(direction))
 end
 
 monograph.bind("logo+bracketleft", monograph.view_shift(-1))

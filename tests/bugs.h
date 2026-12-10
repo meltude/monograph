@@ -394,30 +394,154 @@ static void bug_split_command(void)
 		.tags = 1,
 		.surface.xdg = &f.xdg,
 	};
+	Client third = {
+		.mon = &f.m,
+		.tags = 1,
+		.surface.xdg = &f.xdg,
+	};
 	DwindleNode **root = &f.m.dwindle_root[0];
+	char args[CFG_MAX_ARGS][CFG_MAX_STRLEN] = {{0}};
+
+	/* f.c and extra form the root pair; third nests under extra. */
 	dwindle_insert(root, &f.c, NULL, NULL);
 	dwindle_insert(root, &extra, &f.c, NULL);
+	dwindle_insert(root, &third, &extra, NULL);
 	(*root)->box = (struct wlr_box){1920, 100, 1000, 700};
 	dwindle_recalc(*root, 0);
 	assert(!(*root)->split_top);
+	DwindleNode *third_leaf = dwindle_find_leaf(*root, &third);
+	assert(third_leaf && third_leaf->parent != *root);
 
-	char args[CFG_MAX_ARGS][CFG_MAX_STRLEN] = {{0}};
+	/* Root pair: flip to stacked, checking the relayout, then back. */
 	strcpy(args[0], "vertical");
 	dispatch_action("split", args, 1);
-	assert((*root)->split_top);
+	assert((*root)->split_top && (*root)->split_fixed);
+	assert((*root)->children[0]->box.width == 1000);
+	assert((*root)->children[0]->box.height == 350);
 
+	/* A ratio tuned for the old axis must not leak into the new one. */
+	(*root)->split_ratio = 1.6f;
 	strcpy(args[0], "toggle");
 	dispatch_action("split", args, 1);
 	assert(!(*root)->split_top);
+	assert((*root)->split_ratio == 1.0f);
+	assert((*root)->children[0]->box.width == 500);
+	assert((*root)->children[0]->box.height == 700);
 
-	strcpy(args[0], "horizontal");
+	/* Unknown and missing arguments leave the tree alone. */
+	strcpy(args[0], "sideways");
 	dispatch_action("split", args, 1);
 	assert(!(*root)->split_top);
+	dispatch_action("split", args, 0);
+	assert(!(*root)->split_top);
 
+	/* Focus the nested leaf to reorient only its parent. */
+	wl_list_insert(&fstack, &third.flink);
+	int root_top = (*root)->split_top;
+	DwindleNode *parent = third_leaf->parent;
+	int parent_top = parent->split_top;
+
+	/* Floating clients are ignored. */
+	third.isfloating = 1;
+	strcpy(args[0], "toggle");
+	dispatch_action("split", args, 1);
+	assert(parent->split_top == parent_top);
+	third.isfloating = 0;
+
+	strcpy(args[0], "h");
+	dispatch_action("split", args, 1);
+	assert((*root)->split_top == root_top);
+	assert(!parent->split_top && parent->split_fixed);
+	assert(parent->children[0]->box.width == 250);
+	assert(parent->children[1]->box.x == parent->children[0]->box.x + 250);
+
+	strcpy(args[0], "v");
+	dispatch_action("split", args, 1);
+	assert(parent->split_top && parent->split_fixed);
+	assert(parent->children[0]->box.height == 350);
+	assert(parent->children[1]->box.y
+			== parent->children[0]->box.y + 350);
+
+	wl_list_remove(&third.flink);
 	dwindle_free_tree(*root);
 	*root = NULL;
 	cfg.animations.enabled = true;
 	fixture_finish(&f);
+
+	/* A lone tiled client has no parent, so split must be a no-op. */
+	Fixture g;
+	fixture_init(&g);
+	g.m.lt[0] = g.m.lt[1] = &layouts[0];
+	cfg.animations.enabled = false;
+	DwindleNode **groot = &g.m.dwindle_root[0];
+	dwindle_insert(groot, &g.c, NULL, NULL);
+	(*groot)->box = (struct wlr_box){1920, 100, 1000, 700};
+	dwindle_recalc(*groot, 0);
+	strcpy(args[0], "toggle");
+	dispatch_action("split", args, 1);
+	assert(!(*groot)->split_top && !(*groot)->split_fixed);
+
+	dwindle_free_tree(*groot);
+	*groot = NULL;
+	cfg.animations.enabled = true;
+	fixture_finish(&g);
+
+	/* A window opened next to a split pair must use that orientation, but
+	 * the pair it creates is not itself pinned. */
+	Fixture h;
+	fixture_init(&h);
+	h.m.lt[0] = h.m.lt[1] = &layouts[0];
+	cfg.animations.enabled = false;
+	Client sibling = {
+		.mon = &h.m,
+		.tags = 1,
+		.surface.xdg = &h.xdg,
+	};
+	Client fourth = {
+		.mon = &h.m,
+		.tags = 1,
+		.surface.xdg = &h.xdg,
+	};
+	Client fifth = {
+		.mon = &h.m,
+		.tags = 1,
+		.surface.xdg = &h.xdg,
+	};
+	DwindleNode **hroot = &h.m.dwindle_root[0];
+	dwindle_insert(hroot, &h.c, NULL, NULL);
+	dwindle_insert(hroot, &sibling, &h.c, NULL);
+	(*hroot)->box = (struct wlr_box){1920, 100, 1000, 700};
+	dwindle_recalc(*hroot, 0);
+
+	strcpy(args[0], "v");
+	dispatch_action("split", args, 1);
+	assert((*hroot)->split_top && (*hroot)->split_pinned);
+	dwindle_insert(hroot, &fourth, &h.c, NULL);
+	dwindle_recalc(*hroot, 0);
+	DwindleNode *fourth_leaf = dwindle_find_leaf(*hroot, &fourth);
+	DwindleNode *top = fourth_leaf->parent;
+	assert(top && top != *hroot);
+	assert(top->split_top && top->split_fixed);
+	assert(!top->split_pinned);
+	assert(dwindle_find_leaf(top, &h.c));
+	assert(fourth_leaf->box.height == 175);
+
+	/* The next insert anchors on the new window, so it must fall back to
+	 * the aspect rule instead of stacking forever. */
+	dwindle_insert(hroot, &fifth, &fourth, NULL);
+	dwindle_recalc(*hroot, 0);
+	DwindleNode *fifth_leaf = dwindle_find_leaf(*hroot, &fifth);
+	DwindleNode *inner = fifth_leaf->parent;
+	assert(inner && inner->parent == top);
+	assert(top->split_top && top->split_fixed);
+	assert(inner->is_node && !inner->split_top);
+	assert(!inner->split_fixed && !inner->split_pinned);
+	assert(inner->children[0]->box.width == 500);
+
+	dwindle_free_tree(*hroot);
+	*hroot = NULL;
+	cfg.animations.enabled = true;
+	fixture_finish(&h);
 }
 
 static void bug_human_status(void)
@@ -735,6 +859,83 @@ static void bug_dynamic_workspaces(void)
 	fixture_finish(&f);
 }
 
+static void bug_floating_size(void)
+{
+	Fixture f;
+	fixture_init(&f);
+	f.m.lt[0] = f.m.lt[1] = &layouts[0];
+	f.output.enabled = true;
+	cfg.animations.enabled = false;
+	Client extra = {
+		.mon = &f.m,
+		.tags = 1,
+		.surface.xdg = &f.xdg,
+	};
+	DwindleNode **root = &f.m.dwindle_root[0];
+	dwindle_insert(root, &f.c, NULL, NULL);
+	dwindle_insert(root, &extra, &f.c, NULL);
+	(*root)->box = (struct wlr_box){1920, 100, 1000, 700};
+	dwindle_recalc(*root, 0);
+
+	/* Floating toggle must keep the tiled size and position, like Sway. */
+	struct wlr_box tiled = f.c.geom;
+	setfloating(&f.c, 1);
+	assert(f.c.isfloating);
+	assert(wlr_box_equal(&f.c.geom, &tiled));
+
+	dwindle_free_tree(*root);
+	*root = NULL;
+	cfg.animations.enabled = true;
+	fixture_finish(&f);
+}
+
+static void bug_tiledrag_size(void)
+{
+	Fixture f;
+	fixture_init(&f);
+	f.m.lt[0] = f.m.lt[1] = &layouts[0];
+	f.output.enabled = true;
+	struct wlr_box saved_sgeom = sgeom;
+	sgeom = (struct wlr_box){0, 0, 4000, 3000};
+	cfg.animations.enabled = false;
+	Client extra = {
+		.mon = &f.m,
+		.tags = 1,
+		.surface.xdg = &f.xdg,
+	};
+	DwindleNode **root = &f.m.dwindle_root[0];
+	dwindle_insert(root, &f.c, NULL, NULL);
+	dwindle_insert(root, &extra, &f.c, NULL);
+	(*root)->box = (struct wlr_box){0, 0, 1000, 700};
+	dwindle_recalc(*root, 0);
+	f.c.scene->node.data = &f.c;
+	f.c.scene_surface->node.data = &f.c;
+
+	/* Sway keeps the tile size while dragging a tiled window. */
+	struct wlr_box tiled = f.c.geom;
+	cursor->x = f.c.geom.x + f.c.geom.width / 2;
+	cursor->y = f.c.geom.y + f.c.geom.height / 2;
+	cursor_mode = CurNormal;
+	moveresize(&(Arg){.ui = CurMove});
+	assert(cursor_mode == CurTileDrag);
+	assert(wlr_box_equal(&f.c.geom, &tiled));
+
+	cursor->x += 40;
+	cursor->y += 30;
+	motionnotify(0, NULL, 0, 0, 0, 0);
+	assert(f.c.geom.width == tiled.width && f.c.geom.height == tiled.height);
+	assert(f.c.geom.x == tiled.x + 40 && f.c.geom.y == tiled.y + 30);
+
+	cursor_mode = CurNormal;
+	grabc = NULL;
+	clear_preselect();
+	sgeom = saved_sgeom;
+	dwindle_free_tree(*root);
+	*root = NULL;
+	cfg.animations.enabled = true;
+	fixture_finish(&f);
+}
+
 static void bug_regressions(void)
 {
 	int saved_stdout = dup(STDOUT_FILENO);
@@ -750,6 +951,8 @@ static void bug_regressions(void)
 	bug_resize_commands();
 	bug_move_commands();
 	bug_split_command();
+	bug_floating_size();
+	bug_tiledrag_size();
 	bug_human_status();
 	bug_hit_testing();
 	bug_pointer_constraints();

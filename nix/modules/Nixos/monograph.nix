@@ -10,13 +10,11 @@ let
   sessionPackage = pkgs.runCommand "monograph-session" {
     passthru.providedSessions = [ "monograph" ];
   } ''
-    install -Dm644 ${pkgs.writeText "monograph.desktop" ''
-      [Desktop Entry]
-      Name=Monograph
-      Comment=Dwindle tiling Wayland compositor
-      Exec=${cfg.package}/bin/monograph${lib.optionalString cfg.useSystemConfig " -c /etc/monograph/config.lua"}
-      Type=Application
-    ''} $out/share/wayland-sessions/monograph.desktop
+    install -Dm644 ${../../../share/wayland-sessions/monograph.desktop} \
+      $out/share/wayland-sessions/monograph.desktop
+    substituteInPlace $out/share/wayland-sessions/monograph.desktop \
+      --replace-fail 'Exec=monograph' \
+        'Exec=${cfg.package}/bin/monograph${lib.optionalString cfg.useSystemConfig " -c /etc/monograph/config.lua"}'
   '';
 
 in {

@@ -164,6 +164,10 @@ install: all
 	chmod 755 $(DESTDIR)$(PREFIX)/bin/monograph
 	cp -f $(INSTALL_MONOCTL) $(DESTDIR)$(PREFIX)/bin/monoctl
 	chmod 755 $(DESTDIR)$(PREFIX)/bin/monoctl
+	mkdir -p $(DESTDIR)$(PREFIX)/share/wayland-sessions
+	cp -f share/wayland-sessions/monograph.desktop \
+		$(DESTDIR)$(PREFIX)/share/wayland-sessions/monograph.desktop
+	chmod 644 $(DESTDIR)$(PREFIX)/share/wayland-sessions/monograph.desktop
 	mkdir -p $(DESTDIR)/etc/monograph
 	# keep an admin-edited config
 	[ -e $(DESTDIR)/etc/monograph/config.lua ] || \
@@ -172,6 +176,8 @@ install: all
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/monograph
 	rm -f $(DESTDIR)$(PREFIX)/bin/monoctl
+	rm -f $(DESTDIR)$(PREFIX)/share/wayland-sessions/monograph.desktop
+	rmdir $(DESTDIR)$(PREFIX)/share/wayland-sessions 2>/dev/null || true
 	# only remove the config if it is still the unmodified example
 	if cmp -s examples/config.lua $(DESTDIR)/etc/monograph/config.lua; then \
 		rm -f $(DESTDIR)/etc/monograph/config.lua; fi

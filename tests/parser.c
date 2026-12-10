@@ -12,7 +12,7 @@ static void binding_regression(void)
 {
 	Config config = {0};
 	assert(!config_load("examples/config.lua", &config));
-	assert(config.nkeybinds == 72 && config.nbuttons == 3);
+	assert(config.nkeybinds == 79 && config.nbuttons == 3);
 	assert(!strcmp(config.input.xkb_layout, "us"));
 	assert(config.appearance.gaps == 0);
 	/* "logo" is the Super/Windows modifier; it must parse to Mod4/LOGO. */
@@ -33,7 +33,7 @@ static void binding_regression(void)
 	CfgKeybind *old = config.keybinds;
 	lua_State *old_L = g_L;
 	assert(config_load(path, &config) < 0);
-	assert(config.keybinds == old && config.nkeybinds == 72 && g_L == old_L);
+	assert(config.keybinds == old && config.nkeybinds == 79 && g_L == old_L);
 	lua_rawgeti(g_L, LUA_REGISTRYINDEX, config.keybinds[0].lua_ref);
 	assert(lua_pcall(g_L, 0, 0, 0) == LUA_OK);
 	assert(!strcmp(dispatched_action, "spawn"));

@@ -827,8 +827,8 @@ motionnotify(uint32_t time, struct wlr_input_device *device, double dx, double d
 		resize(grabc, (struct wlr_box){
 			.x = (int)round(cursor->x) - grabcx,
 			.y = (int)round(cursor->y) - grabcy,
-			.width = TILEDRAG_DETACH_W,
-			.height = TILEDRAG_DETACH_H,
+			.width = tiledrag_orig_geom.width,
+			.height = tiledrag_orig_geom.height,
 		}, 1);
 
 		/* tiled_client_at, not xytonode: grabc is on LyrFloat now and
@@ -844,13 +844,14 @@ motionnotify(uint32_t time, struct wlr_input_device *device, double dx, double d
 			preselect_edge = EDGE_NONE;
 		}
 
-		if (preselect_target && preselect_edge != EDGE_NONE) {
+		if (preselect_target && preselect_edge != EDGE_NONE
+				&& preselect_indicator) {
 			struct wlr_box ind = preselect_indicator_box(preselect_target->geom, preselect_edge);
 			wlr_scene_node_set_position(&preselect_indicator->node, ind.x, ind.y);
 			wlr_scene_rect_set_size(preselect_indicator, ind.width, ind.height);
 			wlr_scene_node_set_enabled(&preselect_indicator->node, true);
 		} else {
-			wlr_scene_node_set_enabled(&preselect_indicator->node, false);
+			clear_preselect();
 		}
 		return;
 	}
@@ -930,15 +931,9 @@ moveresize(const Arg *arg)
 				&& grabc->mon->lt[grabc->mon->sellt]->arrange) {
 			cursor_mode = CurTileDrag;
 			tiledrag_orig_geom = grabc->geom;
-			grabcx = TILEDRAG_DETACH_W / 2;
-			grabcy = TILEDRAG_DETACH_H / 2;
+			grabcx = (int)round(cursor->x) - grabc->geom.x;
+			grabcy = (int)round(cursor->y) - grabc->geom.y;
 			wlr_scene_node_reparent(&grabc->scene->node, layers[LyrFloat]);
-			resize(grabc, (struct wlr_box){
-				.x = (int)round(cursor->x) - grabcx,
-				.y = (int)round(cursor->y) - grabcy,
-				.width = TILEDRAG_DETACH_W,
-				.height = TILEDRAG_DETACH_H,
-			}, 1);
 			wlr_cursor_set_xcursor(cursor, cursor_mgr, "grabbing");
 			return;
 		}

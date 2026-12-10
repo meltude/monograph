@@ -46,7 +46,7 @@
         };
         unit = lib.mkOption {
           type = lib.types.enum [ "px" "ppt" ];
-          default = "ppt";
+          default = "px";
           description = "Resize step unit.";
         };
       };

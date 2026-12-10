@@ -84,8 +84,10 @@ nix develop -c make check
 - Lua actions added: `resize` (`grow`/`shrink`/`set`, axes, `px`/`ppt`),
   `move` (`left|right|up|down [amount] [px]`, `center`, `workspace <mask>`,
   `output <dir>`), `split` (`horizontal`/`vertical`/`toggle`), and `mode`.
-  `split` only reorients the focused tile's dwindle parent; there is no tabbed
-  or stacked layout and `split none` is intentionally unsupported. The example
+  `split` reorients the focused tile's dwindle parent and pins the pair so the
+  next window opened next to it uses that orientation; resize and edge-drop
+  pinning do not affect insertion. There is no tabbed or stacked layout and
+  `split none` is intentionally unsupported. The example
   config binds `logo+r` to an active resize mode with `h/j/k/l` and arrow keys.
 - Tests include source directly: `tests/animation.c` includes `../src/main.c`,
   and `tests/parser.c` includes `../src/parser.c`. Keep symbols static or add
@@ -93,10 +95,11 @@ nix develop -c make check
   helpers from included units are visible to tests; keep fixtures balanced with
   `fixture_finish()` and clean ext-workspace state when using
   `ext_workspace_manager`.
-- `tests/parser.c` hard-codes counts from `examples/config.lua` (currently 72
+- `tests/parser.c` hard-codes counts from `examples/config.lua` (currently 79
   keybinds, 3 buttons, `gaps == 0`, `xkb_layout == "us"`). Update the test when
   editing the example config. The example includes an active `resize` modal
-  mode (`logo+r`, `h/j/k/l`, arrow keys, `Return`/`Escape`).
+  mode (`logo+r`, `h/j/k/l`, arrow keys, `Return`/`Escape`), active split
+  bindings (`logo+ctrl+v/s/t`), and Sway-style `logo+Shift+arrow` movement.
 - `protocols/generated/` and `tools/monoctl/include/*-protocol.*` are generated
   and gitignored. Edit the XML under `protocols/xml/` or
   `tools/monoctl/protocols/`, never the generated files.
@@ -127,8 +130,10 @@ nix develop -c make check
   occupied. Internally there are still nine tag slots.
 - Resize mode: `logo+r` enters it in the example; `h`/`Left` shrink width,
   `l`/`Right` grow width, `k`/`Up` shrink height, `j`/`Down` grow height,
-  `Return`/`Escape` return to default. Tiled windows adjust splits; floating
-  windows resize in pixels.
+  `Return`/`Escape` return to default. It uses Sway-style 10px steps; tiled
+  windows adjust splits, floating windows resize in pixels.
+- Toggling a tiled window to floating keeps its size and position. Dragging a
+  tiled window keeps the tile size too, like Sway's floating-modifier drag.
 - `status_format = "human"` is available for logs redirected to journald or
   other pipes where `"auto"` would otherwise keep the dwl line protocol.
 
@@ -142,6 +147,10 @@ nix develop -c make check
   `nixosConfigurations.monograph-vm{,-sdl}`.
 - `monoctl` is a wrapper symlink into the `monograph` derivation; the real
   binary is built by the main Makefile.
+- `share/wayland-sessions/monograph.desktop` is the single session entry. The
+  Makefile installs it under `$(PREFIX)/share/wayland-sessions`, the package
+  copies it to `$out/share/wayland-sessions`, and the NixOS module rewrites
+  `Exec=` to the store path plus optional `-c /etc/monograph/config.lua`.
 - Module layout: shared option definitions in `nix/lib/options.nix`, Lua
   generator in `nix/lib/config.nix`. NixOS, Home Manager, and hjem modules all
   reuse them; edit shared options/generator there, not in one module only.

@@ -121,6 +121,22 @@ dwindle_recalc(DwindleNode *n, int gap)
 }
 
 
+/* Fit the tree root to the monitor work area and distribute geometry. */
+static void
+dwindle_relayout_root(DwindleNode *root, struct wlr_box area, int gap)
+{
+	if (!root)
+		return;
+	root->box = (struct wlr_box){
+		area.x + gap,
+		area.y + gap,
+		MAX(1, area.width  - 2 * gap),
+		MAX(1, area.height - 2 * gap),
+	};
+	dwindle_recalc(root, gap);
+}
+
+
 static int
 dwindle_insert_at_edge(DwindleNode **root, Client *new_c, Client *target, DwindleEdge edge)
 {
@@ -180,7 +196,13 @@ dwindle_insert(DwindleNode **root, Client *new_c, Client *focused, DwindleHint *
 	if (!opening_on)
 		opening_on = dwindle_first_leaf(*root);
 
-	int split_top = (opening_on->box.height > opening_on->box.width);
+	/* An explicit split() also decides how the next window is placed next
+	 * to this pair. The other split_fixed sources (resize, edge drop) do
+	 * not pin insertion, so they keep dwindle's aspect-based behavior. */
+	int inherit = opening_on->parent && opening_on->parent->split_pinned;
+	int split_top = inherit
+		? opening_on->parent->split_top
+		: (opening_on->box.height > opening_on->box.width);
 	int new_first;
 
 	if (split_top) {
@@ -203,6 +225,9 @@ dwindle_insert(DwindleNode **root, Client *new_c, Client *focused, DwindleHint *
 	new_parent->box           = opening_on->box;
 	new_parent->parent        = opening_on->parent;
 	new_parent->split_top     = split_top;
+	/* Freeze only an orientation the user explicitly asked for; aspect-made
+	 * choices keep adapting on later relayouts. */
+	new_parent->split_fixed   = inherit;
 	new_parent->children[0]   = new_first ? new_leaf : opening_on;
 	new_parent->children[1]   = new_first ? opening_on : new_leaf;
 
@@ -367,15 +392,7 @@ dwindle(Monitor *m)
 		}
 	}
 
-	if (*root) {
-		(*root)->box = (struct wlr_box){
-			m->w.x + e,
-			m->w.y + e,
-			MAX(1, m->w.width  - 2 * e),
-			MAX(1, m->w.height - 2 * e),
-		};
-		dwindle_recalc(*root, e);
-	}
+	dwindle_relayout_root(*root, m->w, e);
 }
 
 
@@ -395,13 +412,7 @@ dwindle_move_to_edge(Client *a, Client *b, DwindleEdge edge)
 		return 0; /* shouldn't happen (b was just confirmed present above) */
 
 	int e = (b->mon->gaps && cfg.appearance.gaps) ? (int)cfg.appearance.gaps : 0;
-	(*root)->box = (struct wlr_box){
-		b->mon->w.x + e,
-		b->mon->w.y + e,
-		MAX(1, b->mon->w.width  - 2 * e),
-		MAX(1, b->mon->w.height - 2 * e),
-	};
-	dwindle_recalc(*root, e);
+	dwindle_relayout_root(*root, b->mon->w, e);
 
 	focusclient(a, 1);
 	printstatus();

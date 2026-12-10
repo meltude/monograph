@@ -126,6 +126,22 @@ resize_unit_arg(const char *name)
 }
 
 
+/* Returns a SplitKind or -1 when name is missing or unknown. */
+static int
+split_kind_arg(const char *name)
+{
+	if (!name)
+		return -1;
+	if (!strcmp(name, "h") || !strcmp(name, "horizontal"))
+		return SplitHorizontal;
+	if (!strcmp(name, "v") || !strcmp(name, "vertical"))
+		return SplitVertical;
+	if (!strcmp(name, "t") || !strcmp(name, "toggle"))
+		return SplitToggle;
+	return -1;
+}
+
+
 /* dispatch_action maps a CfgKeybind/CfgButton action string to the
  * corresponding compositor function and calls it. args[0] is used where
  * needed (spawn argv, tag mask, direction, etc). */
@@ -337,26 +353,23 @@ dispatch_action(const char *action, const char (*args)[CFG_MAX_STRLEN], int narg
 		}
 		break;
 	}
-	case ActionSplit:
-		if (!a0) {
+	case ActionSplit: {
+		int kind;
+
+		if (a0 && (!strcmp(a0, "n") || !strcmp(a0, "none"))) {
+			fprintf(stderr, "monograph: split none is not supported "
+			        "with the dwindle layout\n");
+			break;
+		}
+		kind = split_kind_arg(a0);
+		if (kind < 0) {
 			fprintf(stderr, "monograph: expected "
 			        "'split horizontal|vertical|toggle'\n");
 			break;
 		}
-		if (!strcmp(a0, "h") || !strcmp(a0, "horizontal")) {
-			splitclient(SplitHorizontal);
-		} else if (!strcmp(a0, "v") || !strcmp(a0, "vertical")) {
-			splitclient(SplitVertical);
-		} else if (!strcmp(a0, "t") || !strcmp(a0, "toggle")) {
-			splitclient(SplitToggle);
-		} else if (!strcmp(a0, "n") || !strcmp(a0, "none")) {
-			fprintf(stderr, "monograph: split none is not supported "
-			        "with the dwindle layout\n");
-		} else {
-			fprintf(stderr, "monograph: expected "
-			        "'split horizontal|vertical|toggle'\n");
-		}
+		splitclient(kind);
 		break;
+	}
 	case ActionChvt:
 		if (a0 && !parse_uint_arg(a0, &arg.ui)) {
 			fprintf(stderr, "monograph: invalid VT '%s'\n", a0);

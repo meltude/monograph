@@ -624,13 +624,7 @@ resize_tiled_client(Client *c, uint32_t axis, int amount, int unit)
 	parent->split_fixed = 1;
 
 	gap = (m->gaps && cfg.appearance.gaps) ? (int)cfg.appearance.gaps : 0;
-	root->box = (struct wlr_box){
-		m->w.x + gap,
-		m->w.y + gap,
-		MAX(1, m->w.width - 2 * gap),
-		MAX(1, m->w.height - 2 * gap),
-	};
-	dwindle_recalc(root, gap);
+	dwindle_relayout_root(root, m->w, gap);
 	return 1;
 }
 
@@ -819,19 +813,16 @@ splitclient(int kind)
 	case SplitHorizontal: top = 0; break;
 	case SplitVertical: top = 1; break;
 	case SplitToggle: top = !top; break;
-	default: return;
 	}
+	/* split_ratio was tuned for the old axis; start the new one even. */
+	if (top != parent->split_top)
+		parent->split_ratio = 1.0f;
 	parent->split_top = top;
 	parent->split_fixed = 1;
+	parent->split_pinned = 1;
 
 	gap = (m->gaps && cfg.appearance.gaps) ? (int)cfg.appearance.gaps : 0;
-	root->box = (struct wlr_box){
-		m->w.x + gap,
-		m->w.y + gap,
-		MAX(1, m->w.width - 2 * gap),
-		MAX(1, m->w.height - 2 * gap),
-	};
-	dwindle_recalc(root, gap);
+	dwindle_relayout_root(root, m->w, gap);
 }
 
 

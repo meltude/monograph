@@ -99,8 +99,9 @@ typedef enum {
 	ActionSplit
 } ActionType;
 enum { LyrBg, LyrBottom, LyrTile, LyrFloat, LyrTop, LyrFS, LyrOverlay, LyrBlock, NUM_LAYERS }; /* scene layers */
-enum { SplitHorizontal, SplitVertical, SplitToggle };
 enum { ResizeUnitPx, ResizeUnitPpt, ResizeUnitDefault };
+/* Orientation requested by splitclient(); not a layout selector. */
+typedef enum { SplitHorizontal, SplitVertical, SplitToggle } SplitKind;
 #define RESIZE_AXIS_HORIZONTAL (WLR_EDGE_LEFT | WLR_EDGE_RIGHT)
 #define RESIZE_AXIS_VERTICAL   (WLR_EDGE_TOP | WLR_EDGE_BOTTOM)
 
@@ -281,7 +282,8 @@ struct DwindleNode {
 	struct wlr_box box;
 	float          split_ratio;
 	int            split_top;
-	int            split_fixed; /* split_top chosen by an edge drop, not aspect */
+	int            split_fixed;  /* don't re-derive split_top from aspect */
+	int            split_pinned; /* split() set split_top; use it for insertion */
 	int            is_node;
 };
 
@@ -614,12 +616,8 @@ static Client *preselect_target;
 static DwindleEdge preselect_edge;
 static struct wlr_scene_rect *preselect_indicator;
 
-/* Fixed size grabc is resized to the moment a tile-drag starts, so it
- visually detaches and follows the cursor like a floating window rather
- than staying pinned at full tile size the whole gesture. Deliberately
- not "preserve original size" */
-#define TILEDRAG_DETACH_W 960
-#define TILEDRAG_DETACH_H 540
+/* Tile drag keeps the tile's size while following the cursor, like Sway's
+ * floating-modifier drag. The original box is restored when the drop misses. */
 static struct wlr_box tiledrag_orig_geom;
 
 static struct wlr_output_layout *output_layout;
