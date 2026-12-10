@@ -606,10 +606,14 @@ static void resizing(void)
 	assert(resize_edges_at(c, target.x + target.width - 4,
 			target.y + target.height / 2.0) == WLR_EDGE_RIGHT);
 	struct wlr_box resized = resize_box(c,
-			WLR_EDGE_LEFT | WLR_EDGE_TOP, target, 10, 20);
+			WLR_EDGE_LEFT | WLR_EDGE_TOP, target, 10, 20, 0);
 	assert(resized.x == target.x + 10 && resized.y == target.y + 20);
 	assert(resized.width == target.width - 10);
 	assert(resized.height == target.height - 20);
+	struct wlr_box preserved = resize_box(c,
+			WLR_EDGE_RIGHT | WLR_EDGE_BOTTOM, target, 100, 0, 1);
+	assert(fabs((double)preserved.width / preserved.height
+			- (double)target.width / target.height) < 0.01);
 	client_render(c);
 	assert(f.buffer->dst_width == target.width - 8);
 	assert(f.buffer->dst_height == target.height - 8);

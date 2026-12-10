@@ -134,6 +134,23 @@ static void bug_actions_and_status(void)
 	assert(!keybinding(0, XKB_KEY_NoSymbol, a_key + 1));
 	binding.keycode = 0;
 	binding.key = sym;
+	/* Bindings only match inside their own modal mode. */
+	strcpy(binding.mode, "resize");
+	strcpy(cfg.key_mode, "resize");
+	gaps = f.m.gaps;
+	assert(keybinding(0, sym, 0));
+	assert(f.m.gaps != gaps);
+	strcpy(cfg.key_mode, "default");
+	assert(!keybinding(0, sym, 0));
+	strcpy(binding.mode, "default");
+	char mode_args[CFG_MAX_ARGS][CFG_MAX_STRLEN] = {{0}};
+	strcpy(mode_args[0], "resize");
+	dispatch_action("mode", mode_args, 1);
+	assert(!strcmp(cfg.key_mode, "resize"));
+	strcpy(mode_args[0], "default");
+	dispatch_action("mode", mode_args, 1);
+	assert(!strcmp(cfg.key_mode, "default"));
+	key_mode_changed = 0;
 	cfg.nkeybinds = 0;
 	cfg.keybinds = NULL;
 
@@ -214,29 +231,100 @@ static void bug_tiled_resize(void)
 	(*root)->box = (struct wlr_box){0, 0, 1000, 700};
 	dwindle_recalc(*root, 0);
 
-	cursor->x = f.c.geom.x + 50;
-	cursor->y = f.c.geom.y + 50;
+	/* The focused client is the left child, so drag its right edge. */
+	cursor->x = f.c.geom.x + f.c.geom.width - 5;
+	cursor->y = f.c.geom.y + f.c.geom.height / 2;
 	cursor_mode = CurNormal;
 	moveresize(&(Arg){.ui = CurResize});
 
 	/* Resizing a tiled client changes the split, never floats the client. */
 	assert(!f.c.isfloating);
 	assert(cursor_mode == CurTileResize);
-	assert(tile_resize_root == *root);
-	assert(tile_resize_parent == *root);
-	float before = tile_resize_parent->split_ratio;
+	assert(tile_resize_edges == WLR_EDGE_RIGHT);
+	float before = (*root)->split_ratio;
 	cursor->x += 500;
 	motionnotify(0, NULL, 0, 0, 0, 0);
-	assert(tile_resize_parent->split_ratio > before);
+	assert((*root)->split_ratio > before);
 
 	cursor_mode = CurNormal;
 	grabc = NULL;
-	tile_resize_root = NULL;
-	tile_resize_parent = NULL;
+	tile_resize_edges = 0;
 	dwindle_free_tree(*root);
 	*root = NULL;
 	cfg.animations.enabled = true;
 	fixture_finish(&f);
+}
+
+static void bug_resize_commands(void)
+{
+	Fixture f;
+	fixture_init(&f);
+	f.m.lt[0] = f.m.lt[1] = &layouts[0];
+	cfg.animations.enabled = false;
+	Client extra = {
+		.mon = &f.m,
+		.tags = 1,
+		.surface.xdg = &f.xdg,
+	};
+	DwindleNode **root = &f.m.dwindle_root[0];
+	dwindle_insert(root, &f.c, NULL, NULL);
+	dwindle_insert(root, &extra, &f.c, NULL);
+	(*root)->box = (struct wlr_box){1920, 100, 1000, 700};
+	dwindle_recalc(*root, 0);
+
+	char args[CFG_MAX_ARGS][CFG_MAX_STRLEN] = {{0}};
+	float before = (*root)->split_ratio;
+	strcpy(args[0], "grow");
+	strcpy(args[1], "width");
+	strcpy(args[2], "10");
+	strcpy(args[3], "ppt");
+	dispatch_action("resize", args, 4);
+	assert((*root)->split_ratio > before);
+
+	before = (*root)->split_ratio;
+	strcpy(args[0], "shrink");
+	dispatch_action("resize", args, 4);
+	assert((*root)->split_ratio < before);
+
+	/* The focused client is the left child, so it has no left sibling. */
+	before = (*root)->split_ratio;
+	strcpy(args[0], "grow");
+	strcpy(args[1], "left");
+	dispatch_action("resize", args, 4);
+	assert((*root)->split_ratio == before);
+
+	dwindle_free_tree(*root);
+	*root = NULL;
+	cfg.animations.enabled = true;
+	fixture_finish(&f);
+
+	Fixture g;
+	fixture_init(&g);
+	struct wlr_box saved_sgeom = sgeom;
+	sgeom = (struct wlr_box){0, 0, 4000, 3000};
+	g.m.lt[0] = g.m.lt[1] = &layouts[0];
+	g.c.isfloating = 1;
+	g.c.geom = (struct wlr_box){100, 100, 400, 300};
+	int width = g.c.geom.width;
+	int x = g.c.geom.x;
+
+	strcpy(args[0], "grow");
+	strcpy(args[1], "width");
+	strcpy(args[2], "20");
+	strcpy(args[3], "px");
+	dispatch_action("resize", args, 4);
+	assert(g.c.geom.width == width + 20);
+	assert(g.c.geom.x == x - 10);
+
+	strcpy(args[0], "set");
+	strcpy(args[1], "width");
+	strcpy(args[2], "800");
+	strcpy(args[3], "px");
+	dispatch_action("resize", args, 4);
+	assert(g.c.geom.width == 800);
+
+	sgeom = saved_sgeom;
+	fixture_finish(&g);
 }
 
 static void bug_hit_testing(void)
@@ -517,6 +605,7 @@ static void bug_regressions(void)
 	bug_actions_and_status();
 	bug_dwindle_depth();
 	bug_tiled_resize();
+	bug_resize_commands();
 	bug_hit_testing();
 	bug_pointer_constraints();
 	bug_output_test();

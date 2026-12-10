@@ -40,6 +40,7 @@ extern void dispatch_action(const char *action, const char (*args)[CFG_MAX_STRLE
 void arrange(void *m);
 lua_State *g_L = NULL;
 static Config *g_loading_cfg = NULL;
+static char g_bind_mode[CFG_MAX_STRLEN]; /* active mode_block context */
 
 /* Internal watcher state */
 
@@ -515,7 +516,11 @@ parse_keybinds(lua_State *L, Config *cfg)
 		lua_rawgeti(L, -1, i);
 		if (!lua_istable(L, -1)) { lua_pop(L, 1); continue; }
 		CfgKeybind kb = {.lua_ref = LUA_NOREF};
+		strcpy(kb.mode, "default");
 		if (!lua_get_mods(L, &kb.mods)) { lua_pop(L, 1); continue; }
+		lua_get_string(L, "mode", kb.mode, sizeof(kb.mode));
+		if (!kb.mode[0])
+			strcpy(kb.mode, "default");
 		int keycode = lua_get_int(L, "keycode", 0);
 		if (keycode < 0) {
 			fprintf(stderr, "monograph config: invalid keycode %d, skipping bind\n",
@@ -711,13 +716,24 @@ l_mono_bind(lua_State *L)
 	}
 
 	const char *combo = luaL_checkstring(L, 1);
+	const char *mode;
+
+	if (lua_gettop(L) >= 3 && !lua_isnil(L, 3))
+		mode = luaL_checkstring(L, 3);
+	else if (g_bind_mode[0])
+		mode = g_bind_mode;
+	else
+		mode = "default";
 	luaL_checktype(L, 2, LUA_TFUNCTION);
 	if (!combo[0] || combo[0] == '+' || combo[strlen(combo) - 1] == '+'
 			|| strstr(combo, "++"))
 		return luaL_error(L, "invalid binding combo '%s'", combo);
+	if (strlen(mode) >= CFG_MAX_STRLEN)
+		return luaL_error(L, "binding mode name too long");
 
 	CfgKeybind binding = {.lua_ref = LUA_NOREF};
 	CfgKeybind *kb = &binding;
+	snprintf(kb->mode, sizeof(kb->mode), "%s", mode[0] ? mode : "default");
 
 	/* combo is "logo+shift+a" style — split on '+', last token is the key */
 	char buf[CFG_MAX_STRLEN];
@@ -772,6 +788,28 @@ l_mono_bind(lua_State *L)
 	cfg->keybinds[cfg->nkeybinds++] = binding;
 	return 0;
 }
+
+static int
+l_mono_mode_block(lua_State *L)
+{
+	const char *mode = luaL_checkstring(L, 1);
+	char old[CFG_MAX_STRLEN];
+
+	luaL_checktype(L, 2, LUA_TFUNCTION);
+	if (!mode[0] || strlen(mode) >= CFG_MAX_STRLEN)
+		return luaL_error(L, "invalid mode name");
+
+	strcpy(old, g_bind_mode);
+	strcpy(g_bind_mode, mode);
+	lua_pushvalue(L, 2);
+	if (lua_pcall(L, 0, 0, 0) != LUA_OK) {
+		strcpy(g_bind_mode, old);
+		return lua_error(L);
+	}
+	strcpy(g_bind_mode, old);
+	return 0;
+}
+
 
 static int
 l_mono_action(lua_State *L)
@@ -883,6 +921,7 @@ l_mono_action_factory(lua_State *L)
 
 static const luaL_Reg mono_lib[] = {
 	{"bind", l_mono_bind},
+	{"mode_block", l_mono_mode_block},
 	{"action", l_mono_action},
 	{"config", l_mono_config},
 	{"autostart", l_mono_autostart},
@@ -932,6 +971,8 @@ register_mono_api(lua_State *L)
 	register_mono_action(L, "layout", "setlayout");
 	register_mono_action(L, "move_resize", "moveresize");
 	register_mono_action(L, "move_center", "movecenter");
+	register_mono_action(L, "resize", "resize");
+	register_mono_action(L, "mode", "mode");
 	register_mono_action(L, "vt", "chvt");
 	lua_setglobal(L, "mono");
 	lua_getglobal(L, "mono");
@@ -947,6 +988,7 @@ config_load(const char *path, Config *out)
 	lua_State *L;
 
 	memset(cfg, 0, sizeof(*cfg));
+	strcpy(cfg->key_mode, "default");
 
 	L = luaL_newstate();
 	if (!L) {

@@ -210,8 +210,7 @@ destroynotify(struct wl_listener *listener, void *data)
 			clear_preselect();
 		cursor_mode = CurNormal;
 		grabc = NULL;
-		tile_resize_root = NULL;
-		tile_resize_parent = NULL;
+		tile_resize_edges = 0;
 	}
 	/* The decoration can outlive its toplevel, e.g. when clients are torn
 	 * down at shutdown; its listeners must not point into freed memory */
@@ -569,6 +568,192 @@ resize(Client *c, struct wlr_box geo, int interact)
 }
 
 
+/* Nearest dwindle ancestor whose split runs along the requested axis and
+ * whose focused child has a sibling on the requested side. */
+static DwindleNode *
+dwindle_resize_parent(DwindleNode *leaf, uint32_t axis, int *child_index)
+{
+	int vertical = (axis & RESIZE_AXIS_VERTICAL) != 0;
+	int allow_first = axis != WLR_EDGE_TOP && axis != WLR_EDGE_LEFT;
+	int allow_last = axis != WLR_EDGE_RIGHT && axis != WLR_EDGE_BOTTOM;
+	DwindleNode *child = leaf;
+
+	for (DwindleNode *parent = child->parent; parent;
+			child = parent, parent = parent->parent) {
+		int index = parent->children[0] == child ? 0 : 1;
+
+		if (parent->split_top != vertical)
+			continue;
+		if (!allow_first && index == 0)
+			continue;
+		if (!allow_last && index == 1)
+			continue;
+
+		*child_index = index;
+		return parent;
+	}
+	return NULL;
+}
+
+
+static int
+resize_tiled_client(Client *c, uint32_t axis, int amount, int unit)
+{
+	Monitor *m = c->mon;
+	DwindleNode *root = m->dwindle_root[current_tag_idx(m)];
+	DwindleNode *leaf = root ? dwindle_find_leaf(root, c) : NULL;
+	DwindleNode *parent;
+	int index = 0, vertical, dim, gap;
+	float delta;
+
+	if (!leaf || !(parent = dwindle_resize_parent(leaf, axis, &index)))
+		return 0;
+
+	vertical = parent->split_top;
+	dim = vertical ? parent->box.height : parent->box.width;
+	if (dim <= 0)
+		return 0;
+
+	if (unit == ResizeUnitPpt)
+		delta = (float)amount / 50.0f;
+	else
+		delta = (float)amount * 2.0f / dim;
+
+	parent->split_ratio = MAX(0.1f, MIN(1.9f,
+			parent->split_ratio + (index == 0 ? delta : -delta)));
+	parent->split_fixed = 1;
+
+	gap = (m->gaps && cfg.appearance.gaps) ? (int)cfg.appearance.gaps : 0;
+	root->box = (struct wlr_box){
+		m->w.x + gap,
+		m->w.y + gap,
+		MAX(1, m->w.width - 2 * gap),
+		MAX(1, m->w.height - 2 * gap),
+	};
+	dwindle_recalc(root, gap);
+	return 1;
+}
+
+
+static void
+resize_floating_client(Client *c, uint32_t axis, int amount, int unit)
+{
+	struct wlr_box box = c->geom;
+	int min_width = 1 + 2 * (int)c->bw;
+	int min_height = min_width;
+	int dx = 0, dy = 0;
+
+	if (unit == ResizeUnitPpt) {
+		int dim = (axis & RESIZE_AXIS_HORIZONTAL)
+				? c->mon->w.width : c->mon->w.height;
+		amount = dim * amount / 100;
+	}
+
+	if (axis == RESIZE_AXIS_HORIZONTAL) {
+		dx = -amount / 2;
+		box.width += amount;
+	} else if (axis == RESIZE_AXIS_VERTICAL) {
+		dy = -amount / 2;
+		box.height += amount;
+	} else if (axis & WLR_EDGE_LEFT) {
+		dx = -amount;
+		box.width += amount;
+	} else if (axis & WLR_EDGE_RIGHT) {
+		box.width += amount;
+	} else if (axis & WLR_EDGE_TOP) {
+		dy = -amount;
+		box.height += amount;
+	} else if (axis & WLR_EDGE_BOTTOM) {
+		box.height += amount;
+	} else {
+		return;
+	}
+	box.x += dx;
+	box.y += dy;
+
+	if (box.width < min_width) {
+		if (axis == WLR_EDGE_LEFT)
+			box.x = c->geom.x + c->geom.width - min_width;
+		else if (axis == RESIZE_AXIS_HORIZONTAL)
+			box.x = c->geom.x + (c->geom.width - min_width) / 2;
+		else
+			box.x = c->geom.x;
+		box.width = min_width;
+	}
+	if (box.height < min_height) {
+		if (axis == WLR_EDGE_TOP)
+			box.y = c->geom.y + c->geom.height - min_height;
+		else if (axis == RESIZE_AXIS_VERTICAL)
+			box.y = c->geom.y + (c->geom.height - min_height) / 2;
+		else
+			box.y = c->geom.y;
+		box.height = min_height;
+	}
+
+	resize(c, box, 1);
+}
+
+
+static void
+resizeclient(int grow, uint32_t axis, int amount, int unit)
+{
+	Client *c = focustop(selmon);
+
+	if (!c || c->isfullscreen || !c->mon)
+		return;
+	if (amount <= 0)
+		amount = 10;
+	if (!grow)
+		amount = -amount;
+
+	if (c->isfloating) {
+		if (unit == ResizeUnitDefault)
+			unit = ResizeUnitPx;
+		resize_floating_client(c, axis, amount, unit);
+	} else {
+		if (unit == ResizeUnitDefault)
+			unit = ResizeUnitPpt;
+		resize_tiled_client(c, axis, amount, unit);
+	}
+}
+
+
+static void
+resizeclientset(uint32_t axis, int amount, int unit)
+{
+	Client *c = focustop(selmon);
+	int vertical, target, current;
+
+	if (!c || c->isfullscreen || !c->mon || amount <= 0)
+		return;
+
+	vertical = (axis & RESIZE_AXIS_VERTICAL) != 0;
+	if (unit == ResizeUnitPpt)
+		amount = (vertical ? c->mon->w.height : c->mon->w.width)
+				* amount / 100;
+
+	if (c->isfloating) {
+		struct wlr_box box = c->geom;
+		int min_size = 1 + 2 * (int)c->bw;
+
+		amount = MAX(min_size, amount);
+		if (vertical) {
+			box.y -= (amount - box.height) / 2;
+			box.height = amount;
+		} else {
+			box.x -= (amount - box.width) / 2;
+			box.width = amount;
+		}
+		resize(c, box, 1);
+		return;
+	}
+
+	current = vertical ? c->geom.height : c->geom.width;
+	target = amount;
+	resize_tiled_client(c, axis, target - current, ResizeUnitPx);
+}
+
+
 void
 setfloating(Client *c, int floating)
 {
@@ -884,6 +1069,7 @@ unmapnotify(struct wl_listener *listener, void *data)
 			clear_preselect();
 		cursor_mode = CurNormal;
 		grabc = NULL;
+		tile_resize_edges = 0;
 	}
 
 	if (client_is_unmanaged(c)) {

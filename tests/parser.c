@@ -12,7 +12,7 @@ static void binding_regression(void)
 {
 	Config config = {0};
 	assert(!config_load("examples/config.lua", &config));
-	assert(config.nkeybinds == 61 && config.nbuttons == 3);
+	assert(config.nkeybinds == 68 && config.nbuttons == 3);
 	assert(!strcmp(config.input.xkb_layout, "us"));
 	assert(config.appearance.gaps == 0);
 	/* "logo" is the Super/Windows modifier; it must parse to Mod4/LOGO. */
@@ -33,7 +33,7 @@ static void binding_regression(void)
 	CfgKeybind *old = config.keybinds;
 	lua_State *old_L = g_L;
 	assert(config_load(path, &config) < 0);
-	assert(config.keybinds == old && config.nkeybinds == 61 && g_L == old_L);
+	assert(config.keybinds == old && config.nkeybinds == 68 && g_L == old_L);
 	lua_rawgeti(g_L, LUA_REGISTRYINDEX, config.keybinds[0].lua_ref);
 	assert(lua_pcall(g_L, 0, 0, 0) == LUA_OK);
 	assert(!strcmp(dispatched_action, "spawn"));
@@ -113,6 +113,36 @@ static void keycode_regression(void)
 	assert(config.keybinds[0].lua_ref != LUA_NOREF);
 	assert(config.keybinds[1].keycode == 38);
 	assert(config.keybinds[1].key == XKB_KEY_NoSymbol);
+	config_finish(&config);
+	lua_close(g_L);
+	g_L = NULL;
+	unlink(path);
+}
+
+static void mode_regression(void)
+{
+	char path[] = "/tmp/mono-mode-test-XXXXXX";
+	int fd = mkstemp(path);
+	assert(fd >= 0);
+	FILE *file = fdopen(fd, "w");
+	assert(file);
+	fputs("appearance = {}\n"
+	      "keybinds = {{ mods = {'logo'}, key = 'a', mode = 'resize', "
+	      "action = 'togglegaps' }}\n"
+	      "mono.bind('h', function() end, 'resize')\n"
+	      "mono.mode_block('window', function() "
+	      "mono.bind('x', function() end) end)\n"
+	      "mono.bind('Escape', function() end)\n", file);
+	fclose(file);
+
+	Config config = {0};
+	assert(!config_load(path, &config));
+	assert(!strcmp(config.key_mode, "default"));
+	assert(config.nkeybinds == 4);
+	assert(!strcmp(config.keybinds[0].mode, "resize"));
+	assert(!strcmp(config.keybinds[1].mode, "window"));
+	assert(!strcmp(config.keybinds[2].mode, "default"));
+	assert(!strcmp(config.keybinds[3].mode, "resize"));
 	config_finish(&config);
 	lua_close(g_L);
 	g_L = NULL;
@@ -257,6 +287,7 @@ int main(void)
 	binding_regression();
 	input_defaults_regression();
 	keycode_regression();
+	mode_regression();
 	watch_regression();
 	autostart_regression();
 	puts("parser regressions passed");

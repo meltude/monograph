@@ -84,6 +84,17 @@ monograph.bind("logo+v", monograph.toggle_floating())
 monograph.bind("logo+g", monograph.toggle_gaps())
 monograph.bind("logo+c", monograph.move_center())
 
+-- Modal resize mode, Sway-style. Press logo+r, then h/j/k/l to resize.
+monograph.bind("logo+r", monograph.mode("resize"))
+monograph.mode_block("resize", function()
+	monograph.bind("h", monograph.resize("shrink", "width", 10, "ppt"))
+	monograph.bind("l", monograph.resize("grow", "width", 10, "ppt"))
+	monograph.bind("k", monograph.resize("shrink", "height", 10, "ppt"))
+	monograph.bind("j", monograph.resize("grow", "height", 10, "ppt"))
+	monograph.bind("Return", monograph.mode("default"))
+	monograph.bind("Escape", monograph.mode("default"))
+end)
+
 for direction, key in pairs { left = "h", down = "j", up = "k", right = "l" } do
 	monograph.bind("logo+" .. key, monograph.focus(direction))
 	monograph.bind("logo+shift+" .. key, monograph.swap(direction))

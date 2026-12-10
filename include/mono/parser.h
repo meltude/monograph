@@ -99,6 +99,7 @@ typedef struct {
 	uint32_t mods;                         /* WLR_MODIFIER_* bitmask */
 	uint32_t key;                          /* XKB keysym */
 	uint32_t keycode;                      /* XKB keycode, 0 = use keysym */
+	char     mode[CFG_MAX_STRLEN];         /* "default", "resize", or "*" */
 	CfgCommand *command;                  /* only legacy action bindings */
 	int      lua_ref;                      /* LUA_NOREF unless bound via mono.bind() */
 } CfgKeybind;
@@ -141,6 +142,7 @@ typedef struct {
 	bool          sloppyfocus;
 	bool          bypass_surface_visibility;
 	int           log_level; /* WLR_* log level */
+	char          key_mode[CFG_MAX_STRLEN]; /* active modal binding mode */
 
 	CfgAutostart  autostart[CFG_MAX_AUTOSTART];
 	int           nautostart;

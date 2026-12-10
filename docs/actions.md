@@ -48,6 +48,27 @@ Switch Linux virtual terminal. Requires direct DRM session.
 monograph.action("chvt", "2")
 ```
 
+## Modes
+
+### `mode`
+
+Switch the active modal binding mode. Bindings belong to `"default"` unless a
+third argument is passed to `monograph.bind`, or `mode` is set on a legacy
+keybind entry. Use `"*"` for a binding that works in every mode.
+
+```lua
+monograph.bind("logo+r", monograph.mode("resize"))
+monograph.mode_block("resize", function()
+	monograph.bind("h", monograph.resize("shrink", "width", 10, "ppt"))
+	monograph.bind("l", monograph.resize("grow", "width", 10, "ppt"))
+	monograph.bind("Return", monograph.mode("default"))
+	monograph.bind("Escape", monograph.mode("default"))
+end)
+```
+
+The third argument to `monograph.bind` also takes a mode directly:
+`monograph.bind("logo+ctrl+h", ..., "resize")`.
+
 ## Window State
 
 ### `togglefloating`
@@ -84,7 +105,35 @@ monograph.action("moveresize", "resize")
 ```
 
 Normally used from `buttons`, because operation follows pointer until button
-release.
+release. Hold `Shift` while resizing a floating window to preserve its aspect
+ratio.
+
+### `resize`
+
+Sway-style keyboard resize for the focused client. Tiled clients adjust the
+nearest matching dwindle split; floating clients change size in pixels.
+
+```lua
+monograph.action("resize", "grow", "width", "10", "ppt")
+monograph.action("resize", "shrink", "height", "10", "ppt")
+monograph.action("resize", "grow", "left", "40", "px")
+monograph.action("resize", "set", "width", "800", "px")
+```
+
+- Commands: `grow`, `shrink`, `set`.
+- Axes: `width`/`horizontal`, `height`/`vertical`, or `left`, `right`, `up`, `down`.
+- Units: `px` or `ppt` (percent of the monitor/split). Omitting the unit uses
+  `ppt` for tiled clients and `px` for floating clients.
+- Omitting the amount uses `10`.
+- `set` applies to one axis at a time.
+
+```lua
+-- Sway-like manual resize bindings
+monograph.bind("logo+ctrl+h", monograph.resize("shrink", "width", 10, "ppt"))
+monograph.bind("logo+ctrl+l", monograph.resize("grow", "width", 10, "ppt"))
+monograph.bind("logo+ctrl+k", monograph.resize("shrink", "height", 10, "ppt"))
+monograph.bind("logo+ctrl+j", monograph.resize("grow", "height", 10, "ppt"))
+```
 
 ## Layout
 
@@ -98,17 +147,15 @@ monograph.action("togglegaps")
 
 ### `setlayout`
 
-Select layout by zero-based compiled layout index:
-
-- `0`: floating (`"><>"`)
-- `1`: dwindle (`"[T]"`)
+Select layout by zero-based compiled layout index. Monograph currently has a
+single compiled layout, dwindle (`"[T]"`, index `0`).
 
 ```lua
 monograph.action("setlayout", "0")
-monograph.action("setlayout", "1")
 ```
 
-Omitting index toggles between selected monitor's two layout slots.
+Omitting the index toggles between the selected monitor's two remembered layout
+slots. Both slots currently point at dwindle.
 
 ### `focusdir`
 

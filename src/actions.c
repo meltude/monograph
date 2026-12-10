@@ -73,6 +73,8 @@ action_type(const char *action)
 	if (!strcmp(action, "tagmon")) return ActionTagMonitor;
 	if (!strcmp(action, "moveresize")) return ActionMoveResize;
 	if (!strcmp(action, "chvt")) return ActionChvt;
+	if (!strcmp(action, "resize")) return ActionResize;
+	if (!strcmp(action, "mode")) return ActionMode;
 	return ActionUnknown;
 }
 
@@ -89,6 +91,36 @@ direction_arg(const char *name)
 	case 'd': return !strcmp(name, "down") ? WLR_DIRECTION_DOWN : -1;
 	default: return (enum wlr_direction)-1;
 	}
+}
+
+
+static uint32_t
+resize_axis_arg(const char *name)
+{
+	if (!name)
+		return WLR_EDGE_NONE;
+	if (!strcmp(name, "width") || !strcmp(name, "horizontal"))
+		return RESIZE_AXIS_HORIZONTAL;
+	if (!strcmp(name, "height") || !strcmp(name, "vertical"))
+		return RESIZE_AXIS_VERTICAL;
+	if (!strcmp(name, "left")) return WLR_EDGE_LEFT;
+	if (!strcmp(name, "right")) return WLR_EDGE_RIGHT;
+	if (!strcmp(name, "up")) return WLR_EDGE_TOP;
+	if (!strcmp(name, "down")) return WLR_EDGE_BOTTOM;
+	return WLR_EDGE_NONE;
+}
+
+
+static int
+resize_unit_arg(const char *name)
+{
+	if (!name || !*name)
+		return ResizeUnitDefault;
+	if (!strcmp(name, "px"))
+		return ResizeUnitPx;
+	if (!strcmp(name, "ppt"))
+		return ResizeUnitPpt;
+	return -1;
 }
 
 
@@ -192,6 +224,59 @@ dispatch_action(const char *action, const char (*args)[CFG_MAX_STRLEN], int narg
 		if (a0 && !strcmp(a0, "move")) arg.ui = CurMove;
 		else if (a0 && !strcmp(a0, "resize")) arg.ui = CurResize;
 		moveresize(&arg);
+		break;
+	case ActionResize: {
+		if (a0 && !strcmp(a0, "set")) {
+			const char *which = nargs > 1 ? args[1] : NULL;
+			const char *value = nargs > 2 ? args[2] : NULL;
+			uint32_t axis = resize_axis_arg(which);
+			int amount, unit;
+
+			if ((axis != RESIZE_AXIS_HORIZONTAL
+						&& axis != RESIZE_AXIS_VERTICAL)
+					|| !value || !parse_int_arg(value, &amount)) {
+				fprintf(stderr, "monograph: expected "
+				        "'resize set width|height <amount> [px|ppt]'\n");
+				break;
+			}
+			unit = resize_unit_arg(nargs > 3 ? args[3] : NULL);
+			if (unit < 0) {
+				fprintf(stderr, "monograph: invalid resize unit\n");
+				break;
+			}
+			resizeclientset(axis, amount, unit);
+		} else if (a0 && (!strcmp(a0, "grow") || !strcmp(a0, "shrink"))) {
+			uint32_t axis = resize_axis_arg(nargs > 1 ? args[1] : NULL);
+			int amount = 10, unit;
+
+			if (axis == WLR_EDGE_NONE) {
+				fprintf(stderr, "monograph: expected "
+				        "'resize grow|shrink <direction> [amount] [px|ppt]'\n");
+				break;
+			}
+			if (nargs > 2 && !parse_int_arg(args[2], &amount)) {
+				fprintf(stderr, "monograph: invalid resize amount\n");
+				break;
+			}
+			unit = resize_unit_arg(nargs > 3 ? args[3] : NULL);
+			if (unit < 0) {
+				fprintf(stderr, "monograph: invalid resize unit\n");
+				break;
+			}
+			resizeclient(!strcmp(a0, "grow"), axis, amount, unit);
+		} else {
+			fprintf(stderr, "monograph: expected "
+			        "'resize grow|shrink|set ...'\n");
+		}
+		break;
+	}
+	case ActionMode:
+		if (!a0 || !a0[0]) {
+			fprintf(stderr, "monograph: mode requires a name\n");
+			break;
+		}
+		snprintf(cfg.key_mode, sizeof(cfg.key_mode), "%s", a0);
+		key_mode_changed = 1;
 		break;
 	case ActionChvt:
 		if (a0 && !parse_uint_arg(a0, &arg.ui)) {

@@ -129,7 +129,8 @@ Builders create their target array if absent. C parser limits still apply: 64 ru
 
 ## Bindings / Actions
 
-`monograph.bind(combo, callback)` accepts ordinary callbacks and action factories:
+`monograph.bind(combo, callback[, mode])` accepts ordinary callbacks and action
+factories. The optional mode defaults to `"default"`; `"*"` matches every mode.
 
 ```lua
 monograph.bind("logo+f", monograph.toggle_fullscreen())
@@ -145,7 +146,7 @@ end)
 Factories: `spawn`, `kill_client`, `toggle_floating`, `toggle_fullscreen`,
 `toggle_gaps`, `quit`, `view`, `toggle_view`, `tag`, `toggle_tag`, `view_shift`,
 `tag_shift`, `focus`, `swap`, `focus_monitor`, `move_to_monitor`, `layout`,
-`move_resize`, `move_center`, `vt`.
+`move_resize`, `move_center`, `resize`, `mode`, `vt`.
 
 Factory arguments become action strings; numbers are converted to strings. Use
 `monograph.action(name, ...)` inside callbacks for dynamic behavior. Binding combos are

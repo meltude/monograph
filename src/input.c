@@ -117,8 +117,7 @@ buttonpress(struct wl_listener *listener, void *data)
 			case CurTileResize:
 				cursor_mode = CurNormal;
 				grabc = NULL;
-				tile_resize_root = NULL;
-				tile_resize_parent = NULL;
+				tile_resize_edges = 0;
 				return;
 			case CurMove:
 				cursor_mode = CurNormal;
@@ -355,11 +354,18 @@ inputdevice(struct wl_listener *listener, void *data)
 int
 keybinding(uint32_t mods, xkb_keysym_t sym, uint32_t keycode)
 {
+	const char *active_mode = cfg.key_mode[0] ? cfg.key_mode : "default";
+
 	/* Later bindings replace earlier bindings for the same combo. A keycode
 	 * binding matches the physical key; a keysym binding matches the symbol
 	 * produced by the active layout. */
 	for (int i = cfg.nkeybinds - 1; i >= 0; i--) {
 		const CfgKeybind *k = &cfg.keybinds[i];
+		const char *bind_mode = k->mode[0] ? k->mode : "default";
+
+		if (strcmp(bind_mode, active_mode) != 0
+				&& strcmp(bind_mode, "*") != 0)
+			continue;
 		if (CLEANMASK(mods) != CLEANMASK(k->mods))
 			continue;
 		if (k->keycode) {
@@ -491,7 +497,12 @@ keypress(struct wl_listener *listener, void *data)
 					&group->wlr_group->keyboard, keycode);
 	}
 
-	if (handled && group->wlr_group->keyboard.repeat_info.delay > 0) {
+	if (key_mode_changed) {
+		/* The bind that switched modes must not repeat into the new mode. */
+		group->nsyms = 0;
+		wl_event_source_timer_update(group->key_repeat_source, 0);
+		key_mode_changed = 0;
+	} else if (handled && group->wlr_group->keyboard.repeat_info.delay > 0) {
 		int repeat_nsyms = MIN(base_nsyms, KEYBOARD_MAX_KEYSYMS);
 
 		group->mods = mods;
@@ -606,7 +617,8 @@ resize_cursor_name(uint32_t edges)
 /* Keep the edges opposite the dragged ones fixed while the dragged edges
  * follow the pointer delta from the start of the resize. */
 static struct wlr_box
-resize_box(Client *c, uint32_t edges, struct wlr_box orig, int dx, int dy)
+resize_box(Client *c, uint32_t edges, struct wlr_box orig, int dx, int dy,
+		int preserve_ratio)
 {
 	int min_size = 1 + 2 * (int)c->bw;
 	int x = orig.x, y = orig.y, w = orig.width, h = orig.height;
@@ -622,6 +634,28 @@ resize_box(Client *c, uint32_t edges, struct wlr_box orig, int dx, int dy)
 		h -= dy;
 	} else if (edges & WLR_EDGE_BOTTOM) {
 		h += dy;
+	}
+	if (preserve_ratio && orig.width > 0 && orig.height > 0) {
+		double sx = (double)w / orig.width;
+		double sy = (double)h / orig.height;
+		double scale = MAX(sx, sy);
+		int pw = MAX(1, (int)round(orig.width * scale));
+		int ph = MAX(1, (int)round(orig.height * scale));
+
+		if (edges & WLR_EDGE_LEFT)
+			x = orig.x + orig.width - pw;
+		else if (edges & WLR_EDGE_RIGHT)
+			x = orig.x;
+		else
+			x = orig.x + (orig.width - pw) / 2;
+		if (edges & WLR_EDGE_TOP)
+			y = orig.y + orig.height - ph;
+		else if (edges & WLR_EDGE_BOTTOM)
+			y = orig.y;
+		else
+			y = orig.y + (orig.height - ph) / 2;
+		w = pw;
+		h = ph;
 	}
 	if (w < min_size) {
 		if (edges & WLR_EDGE_LEFT)
@@ -763,7 +797,8 @@ motionnotify(uint32_t time, struct wlr_input_device *device, double dx, double d
 		int dx = (int)round(cursor->x) - grabcx;
 		int dy = (int)round(cursor->y) - grabcy;
 
-		resize(grabc, resize_box(grabc, resize_edges, resize_orig, dx, dy), 1);
+		resize(grabc, resize_box(grabc, resize_edges, resize_orig, dx, dy,
+				resize_preserve_ratio), 1);
 		if (grabc->mon && (grabc->mon->canvas_tags & grabc->mon->tagset[grabc->mon->seltags])) {
 			grabc->world_width = grabc->geom.width / grabc->mon->zoom;
 			grabc->world_height = grabc->geom.height / grabc->mon->zoom;
@@ -771,33 +806,21 @@ motionnotify(uint32_t time, struct wlr_input_device *device, double dx, double d
 		return;
 	}
 	case CurTileResize: {
-		Monitor *m = grabc->mon;
-		float ratio = tile_resize_ratio;
+		int dx = (int)round(cursor->x) - tile_resize_x;
+		int dy = (int)round(cursor->y) - tile_resize_y;
+		int amount_x = (tile_resize_edges & WLR_EDGE_RIGHT) ? dx : -dx;
+		int amount_y = (tile_resize_edges & WLR_EDGE_BOTTOM) ? dy : -dy;
 
-		if (!tile_resize_root || !tile_resize_parent || !m)
-			return;
-		if (tile_resize_parent->split_top) {
-			if (tile_resize_box.height > 0)
-				ratio += tile_resize_sign
-						* (float)((int)round(cursor->y) - tile_resize_y)
-						* 2.0f / tile_resize_box.height;
-		} else {
-			if (tile_resize_box.width > 0)
-				ratio += tile_resize_sign
-						* (float)((int)round(cursor->x) - tile_resize_x)
-						* 2.0f / tile_resize_box.width;
-		}
-		tile_resize_parent->split_ratio = MAX(0.1f, MIN(1.9f, ratio));
-
-		int e = (m->gaps && cfg.appearance.gaps)
-				? (int)cfg.appearance.gaps : 0;
-		tile_resize_root->box = (struct wlr_box){
-			m->w.x + e,
-			m->w.y + e,
-			MAX(1, m->w.width - 2 * e),
-			MAX(1, m->w.height - 2 * e),
-		};
-		dwindle_recalc(tile_resize_root, e);
+		if (amount_x && (tile_resize_edges & RESIZE_AXIS_HORIZONTAL))
+			resize_tiled_client(grabc,
+					tile_resize_edges & RESIZE_AXIS_HORIZONTAL,
+					amount_x, ResizeUnitPx);
+		if (amount_y && (tile_resize_edges & RESIZE_AXIS_VERTICAL))
+			resize_tiled_client(grabc,
+					tile_resize_edges & RESIZE_AXIS_VERTICAL,
+					amount_y, ResizeUnitPx);
+		tile_resize_x = (int)round(cursor->x);
+		tile_resize_y = (int)round(cursor->y);
 		return;
 	}
 	case CurTileDrag: {
@@ -921,30 +944,42 @@ moveresize(const Arg *arg)
 		}
 		break;
 	case CurResize: {
-		/* Resizing a tiled client adjusts its dwindle split instead
-		 * of floating it. A single-window tree has no split. */
+		/* Resizing a tiled client adjusts dwindle split ratios instead
+		 * of floating it. Only axes with a resizeable sibling start the
+		 * operation. */
+		Monitor *m;
+		DwindleNode *root, *leaf;
+		uint32_t edges;
+		int index;
+
 		if (grabc->isfloating
 				|| grabc->mon->lt[grabc->mon->sellt]->arrange != dwindle)
 			break;
 
-		Monitor *m = grabc->mon;
-		DwindleNode *root = m->dwindle_root[current_tag_idx(m)];
-		DwindleNode *leaf = root ? dwindle_find_leaf(root, grabc) : NULL;
-		DwindleNode *parent = leaf ? leaf->parent : NULL;
-
-		if (!parent)
+		m = grabc->mon;
+		root = m->dwindle_root[current_tag_idx(m)];
+		leaf = root ? dwindle_find_leaf(root, grabc) : NULL;
+		if (!leaf)
 			return;
-		tile_resize_root = root;
-		tile_resize_parent = parent;
-		tile_resize_ratio = parent->split_ratio;
-		tile_resize_sign = leaf == parent->children[0] ? 1.0f : -1.0f;
-		tile_resize_box = parent->box;
+
+		edges = resize_edges_at(grabc, cursor->x, cursor->y);
+		if ((edges & RESIZE_AXIS_HORIZONTAL)
+				&& !dwindle_resize_parent(leaf,
+						edges & RESIZE_AXIS_HORIZONTAL, &index))
+			edges &= ~RESIZE_AXIS_HORIZONTAL;
+		if ((edges & RESIZE_AXIS_VERTICAL)
+				&& !dwindle_resize_parent(leaf,
+						edges & RESIZE_AXIS_VERTICAL, &index))
+			edges &= ~RESIZE_AXIS_VERTICAL;
+		if (!edges)
+			return;
+
+		tile_resize_edges = edges;
 		tile_resize_x = (int)round(cursor->x);
 		tile_resize_y = (int)round(cursor->y);
-		parent->split_fixed = 1;
 		cursor_mode = CurTileResize;
 		wlr_cursor_set_xcursor(cursor, cursor_mgr,
-				parent->split_top ? "ns-resize" : "ew-resize");
+				resize_cursor_name(edges));
 		return;
 	}
 	default:
@@ -959,7 +994,11 @@ moveresize(const Arg *arg)
 		grabcy = (int)round(cursor->y) - grabc->geom.y;
 		wlr_cursor_set_xcursor(cursor, cursor_mgr, "all-scroll");
 		break;
-	case CurResize:
+	case CurResize: {
+		struct wlr_keyboard *keyboard = wlr_seat_get_keyboard(seat);
+
+		resize_preserve_ratio = keyboard &&
+				(wlr_keyboard_get_modifiers(keyboard) & WLR_MODIFIER_SHIFT);
 		resize_edges = resize_edges_at(grabc, cursor->x, cursor->y);
 		resize_orig = grabc->geom;
 		grabcx = (int)round(cursor->x);
@@ -967,6 +1006,7 @@ moveresize(const Arg *arg)
 		wlr_cursor_set_xcursor(cursor, cursor_mgr,
 				resize_cursor_name(resize_edges));
 		break;
+	}
 	}
 }
 

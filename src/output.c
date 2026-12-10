@@ -315,8 +315,7 @@ cleanupmon(struct wl_listener *listener, void *data)
 	if (cursor_mode == CurTileResize) {
 		cursor_mode = CurNormal;
 		grabc = NULL;
-		tile_resize_root = NULL;
-		tile_resize_parent = NULL;
+		tile_resize_edges = 0;
 	}
 	for (int i = 0; i < TAGCOUNT; i++) {
 		dwindle_free_tree(m->dwindle_root[i]);

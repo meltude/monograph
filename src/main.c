@@ -95,9 +95,12 @@ typedef enum {
 	ActionCanvasPan, ActionTagShift, ActionMoveCenter, ActionView,
 	ActionToggleView, ActionTag, ActionToggleTag, ActionFocusDir,
 	ActionSwapDir, ActionFocusMonitor, ActionSetLayout, ActionTagMonitor,
-	ActionMoveResize, ActionChvt
+	ActionMoveResize, ActionChvt, ActionResize, ActionMode
 } ActionType;
 enum { LyrBg, LyrBottom, LyrTile, LyrFloat, LyrTop, LyrFS, LyrOverlay, LyrBlock, NUM_LAYERS }; /* scene layers */
+enum { ResizeUnitPx, ResizeUnitPpt, ResizeUnitDefault };
+#define RESIZE_AXIS_HORIZONTAL (WLR_EDGE_LEFT | WLR_EDGE_RIGHT)
+#define RESIZE_AXIS_VERTICAL   (WLR_EDGE_TOP | WLR_EDGE_BOTTOM)
 
 typedef union {
 	int i;
@@ -502,6 +505,8 @@ static void requestdecorationmode(struct wl_listener *listener, void *data);
 static void requeststartdrag(struct wl_listener *listener, void *data);
 static void requestmonstate(struct wl_listener *listener, void *data);
 static void resize(Client *c, struct wlr_box geo, int interact);
+static void resizeclient(int grow, uint32_t axis, int amount, int unit);
+static void resizeclientset(uint32_t axis, int amount, int unit);
 static void run(char *startup_cmd);
 static void setcursor(struct wl_listener *listener, void *data);
 static void setcursorshape(struct wl_listener *listener, void *data);
@@ -592,12 +597,9 @@ static Client *grabc;
 static int grabcx, grabcy; /* move offset or resize start cursor position */
 static uint32_t resize_edges; /* WLR_EDGE_* being dragged in a floating resize */
 static struct wlr_box resize_orig; /* geometry at the start of a resize */
-static DwindleNode *tile_resize_root; /* tree being adjusted by CurTileResize */
-static DwindleNode *tile_resize_parent; /* split node whose ratio changes */
-static float tile_resize_ratio; /* ratio when the drag started */
-static float tile_resize_sign; /* grow the child under the cursor */
-static struct wlr_box tile_resize_box; /* parent box when the drag started */
-static int tile_resize_x, tile_resize_y; /* cursor at drag start */
+static int resize_preserve_ratio; /* Shift: keep floating aspect ratio */
+static uint32_t tile_resize_edges; /* WLR_EDGE_* dragged in CurTileResize */
+static int tile_resize_x, tile_resize_y; /* last cursor position */
 static Monitor *panmon; /* monitor whose canvas a CurCanvasPan drag moves */
 
 /* Tile-drag preselect recomputes every motion event while cursor_mode ==
@@ -675,6 +677,7 @@ static Config cfg;
 static struct wl_event_source *cfg_watch_src;
 static const char *custom_cfg_path;
 static int debug_logging; /* -d: keep debug logging across config reloads */
+static int key_mode_changed; /* a binding switched modal mode */
 
 #include "config.h"
 
@@ -904,6 +907,7 @@ on_config_reload(Config *newcfg, void *ud)
 	config_finish(&cfg);
 	cfg = *newcfg;
 	memset(newcfg, 0, sizeof(*newcfg));
+	key_mode_changed = 0;
 	if (debug_logging)
 		cfg.log_level = WLR_DEBUG;
 	wlr_log_init(cfg.log_level, NULL);

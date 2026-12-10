@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Monograph is a wlroots-based Wayland compositor written in C11, with a Lua
-config parser and a small Wayland IPC client (`monoctl`). There is no CI.
+config parser and a small Wayland IPC client (`monoctl`).
 
 ## Build and test
 
@@ -83,7 +83,7 @@ nix develop -c make check
 - The Home Manager module (`nix/modules/Home-manager/monograph.nix`) writes
   `~/.config/monograph/config.lua` via `xdg.configFile` and adds the package to
   `home.packages`.
-- The hjem module (`nix/modules/Hjem/monograph.nix`) is a *user* module: consumers add it with
+- The hjem module (`nix/modules/Hjem/monograph.nix`) is a _user_ module: consumers add it with
   `hjem.extraModules` and enable `hjem.users.<name>.programs.monograph`. It
   writes through `xdg.config.files` and adds the package to the user's
   `packages`.
