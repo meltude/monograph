@@ -138,7 +138,13 @@ include:
 - `logo+Q`: close focused window
 - `logo+1` through `logo+9`: view tag
 - `logo+H/J/K/L`: focus by direction
+- `logo+Shift+H/J/K/L`: swap by direction
+- `logo+Shift+Left/Down/Up/Right`: move focused window
 - `logo+C`: center a floating window
+- `logo+V`: toggle floating
+- `logo+F`: toggle fullscreen
+- `logo+R`: enter resize modal mode
+- `logo+Ctrl+V/S/T`: split vertical/horizontal/toggle
 - `logo+Shift+E`: exit monograph
 
 Read [Configuration](configuration.md) to customize these controls.

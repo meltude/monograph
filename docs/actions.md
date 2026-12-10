@@ -59,8 +59,14 @@ keybind entry. Use `"*"` for a binding that works in every mode.
 ```lua
 monograph.bind("logo+r", monograph.mode("resize"))
 monograph.mode_block("resize", function()
-	monograph.bind("h", monograph.resize("shrink", "width", 10, "ppt"))
-	monograph.bind("l", monograph.resize("grow", "width", 10, "ppt"))
+	monograph.bind("h", monograph.resize("shrink", "width", 10, "px"))
+	monograph.bind("l", monograph.resize("grow", "width", 10, "px"))
+	monograph.bind("k", monograph.resize("shrink", "height", 10, "px"))
+	monograph.bind("j", monograph.resize("grow", "height", 10, "px"))
+	monograph.bind("Left", monograph.resize("shrink", "width", 10, "px"))
+	monograph.bind("Right", monograph.resize("grow", "width", 10, "px"))
+	monograph.bind("Up", monograph.resize("shrink", "height", 10, "px"))
+	monograph.bind("Down", monograph.resize("grow", "height", 10, "px"))
 	monograph.bind("Return", monograph.mode("default"))
 	monograph.bind("Escape", monograph.mode("default"))
 end)
@@ -134,6 +140,32 @@ Accepted forms:
 Tiled movement uses the same directional nearest-neighbor logic as `swapdir`.
 If no neighbor exists in that direction, the window moves to the adjacent
 output.
+
+## Default Bindings
+
+The starter `examples/config.lua` installs these bindings by default:
+
+| Binding | Action |
+|---|---|
+| `logo+Return` | Open terminal |
+| `logo+Space` | Open launcher |
+| `logo+Q` | Close focused window |
+| `logo+Shift+E` | Quit monograph |
+| `logo+1`–`9` | View tag |
+| `logo+Shift+1`–`9` | Tag focused window |
+| `logo+H/J/K/L` | Focus tiled window by direction |
+| `logo+Shift+H/J/K/L` | Swap tiled window by direction |
+| `logo+Shift+Left/Down/Up/Right` | Move focused window |
+| `logo+C` | Center focused floating window |
+| `logo+V` | Toggle floating |
+| `logo+F` | Toggle fullscreen |
+| `logo+G` | Toggle gaps |
+| `logo+R` | Enter resize modal mode |
+| `logo+Ctrl+V/S/T` | Split vertical/horizontal/toggle |
+
+In resize mode (`logo+R`), press `h`/`Left` to shrink width, `l`/`Right` to
+grow width, `k`/`Up` to shrink height, `j`/`Down` to grow height, and
+`Return`/`Escape` to return to normal mode.
 
 ### `resize`
 

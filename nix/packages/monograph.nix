@@ -19,7 +19,7 @@
 
 stdenv.mkDerivation rec {
   pname = "monograph";
-  version = "0.1";
+  version = "0.10";
 
   inherit src;
 

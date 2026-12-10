@@ -67,7 +67,7 @@ The module:
 
 - writes `/etc/monograph/config.lua`
 - installs `monograph`, `monoctl`, and `monograph-autostart`
-- registers Monograph as a Wayland session
+- registers Monograph as a Wayland session via `share/wayland-sessions/monograph.desktop`
 - starts the session with `-c /etc/monograph/config.lua` unless
   `useSystemConfig = false`
 
@@ -135,7 +135,8 @@ All three modules expose the same options:
 
 `defaultBindings = true` generates the standard bindings, including `logo+T`
 for the terminal and `logo+Space` for the launcher. `logo+Shift+arrow` moves
-the focused window (tiled or floating). `logo` means the Super/Windows key.
+the focused window (tiled or floating); `logo+Ctrl+V/S/T` splits the focused
+tile's pair vertical/horizontal/toggle. `logo` means the Super/Windows key.
 
 `resizeMode = { enable = true; amount = 10; unit = "px"; }` adds a Sway-style
 modal resize mode: `logo+r`, then `h/j/k/l` or arrow keys, with `Return` or

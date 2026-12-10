@@ -2,14 +2,17 @@
 
 **Dwindle tiling, by default.**
 
-A lightweight Wayland compositor with cursor-aware dwindle tiling.
+A lightweight Wayland compositor with cursor-aware dwindle tiling & window management like in swaywm/i3wm
 
-Monograph keeps workspaces simple: tiled windows follow the dwindle layout, while
-floating windows and fullscreen views remain available.
+Monograph keeps workspaces simple: tiled windows follow the dwindle layout with abilities to split windows and resize them with resize mode while
+floating windows and fullscreen views remain available for everyone
 
 ## Features
 
 - Cursor-aware dwindle tiling and directional focus
+- Splith/Splithw and resize mode from i3wm/swaywm
+- Split orientation (`vertical`/`horizontal`/`toggle`) for focused tile pairs
+- Move tiled windows across the tree or to adjacent outputs; float keeps size
 - Drag-to-rearrange tiles with edge placement preview
 - Dwindle tiling only (no infinite canvas mode)
 - Animations through scenefx: window open/close and layout moves
@@ -65,6 +68,10 @@ Install starter configuration:
 mkdir -p ~/.config/monograph
 cp examples/config.lua ~/.config/monograph/config.lua
 ```
+
+`make install` also installs a Wayland session entry at
+`PREFIX/share/wayland-sessions/monograph.desktop`, so Monograph appears in your
+display manager's session list.
 
 Review program names in config, then start Monograph from a TTY or display manager:
 
@@ -131,21 +138,11 @@ tools/monoctl/      IPC command-line client
 build/              compositor build output
 ```
 
-## Roadmap
-
-- [x] Configurable keyboard layout/keymap
-- [x] System config fallback at `/etc/monograph/config.lua`
-
 ## Credits
 
 Monograph began from dwl-derived work and draws from
-[dwl](https://codeberg.org/dwl/dwl), [dwm](https://dwm.suckless.org/),
+[dwl](https://codeberg.org/dwl/dwl),
 [MangoWM](https://github.com/mangowm/mango),
-[vxwm](https://codeberg.org/wh1tepearl/vxwm),
 [swindle](https://gitea.hgdump.net/tsukasa/swindle), and
-[hevel](https://github.com/AlbertoBSD/hevel). Preserve applicable upstream
+[sway](https://github.com/swaywm/sway). Preserve applicable upstream
 attribution and license notices when redistributing.
-
-## License
-
-MIT. See [`LICENSE`](LICENSE).
