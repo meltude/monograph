@@ -585,6 +585,8 @@ static void resizing(void)
 	Fixture f;
 	fixture_init(&f);
 	Client *c = &f.c;
+	struct wlr_box saved_sgeom = sgeom;
+	sgeom = (struct wlr_box){0, 0, 4000, 3000};
 	cursor_mode = CurResize;
 	grabc = c;
 	struct wlr_box target = {1920, 100, 1400, 900};
@@ -594,13 +596,21 @@ static void resizing(void)
 	f.toplevel.current.width = target.width - 8;
 	f.toplevel.current.height = target.height - 8;
 	resize(c, target, 1);
-	assert(c->geom_start);
-	now_ms = 1050;
+	/* Pointer resizing is direct: the dragged edge follows the pointer. */
+	assert(!c->geom_start);
+	assert(wlr_box_equal(&c->geom, &target));
+	assert(resize_edges_at(c, target.x + 4, target.y + 4)
+			== (WLR_EDGE_LEFT | WLR_EDGE_TOP));
+	assert(resize_edges_at(c, target.x + target.width - 4,
+			target.y + target.height / 2.0) == WLR_EDGE_RIGHT);
+	struct wlr_box resized = resize_box(c,
+			WLR_EDGE_LEFT | WLR_EDGE_TOP, target, 10, 20);
+	assert(resized.x == target.x + 10 && resized.y == target.y + 20);
+	assert(resized.width == target.width - 10);
+	assert(resized.height == target.height - 20);
 	client_render(c);
-	struct wlr_box box = client_displayed_geom(c, now_ms);
-	assert(box.width > 1000 && box.width < target.width);
-	assert(f.buffer->dst_width == box.width - 8);
-	assert(f.buffer->dst_height == box.height - 8);
+	assert(f.buffer->dst_width == target.width - 8);
+	assert(f.buffer->dst_height == target.height - 8);
 	/* Input is mapped back from the stretched image to native surface space. */
 	double sx = f.buffer->dst_width / 2.0, sy = f.buffer->dst_height / 2.0;
 	assert(f.buffer->point_accepts_input(f.buffer, &sx, &sy));
@@ -611,16 +621,19 @@ static void resizing(void)
 	f.xdg.geometry.height = f.backing.height = target.height - 8;
 	wlr_scene_buffer_set_dest_size(f.buffer, f.backing.width, f.backing.height);
 	client_render(c);
-	assert(f.buffer->dst_width == box.width - 8);
-	assert(f.buffer->dst_height == box.height - 8);
+	assert(f.buffer->dst_width == target.width - 8);
+	assert(f.buffer->dst_height == target.height - 8);
 	target.width = 1600;
 	c->bounds = target;
 	f.toplevel.current.width = target.width - 8;
 	resize(c, target, 1);
-	assert(c->geom_start);
+	assert(!c->geom_start);
+	assert(c->geom.width == target.width);
 	cursor_mode = CurMove;
 	target.x += 20;
 	resize(c, target, 1);
+	assert(!c->geom_start);
+	assert(c->geom.x == target.x);
 	cursor_mode = CurResize;
 	cfg.animations.enabled = false;
 	target.width += 100;
@@ -629,6 +642,7 @@ static void resizing(void)
 	resize(c, target, 1);
 	assert(!c->geom_start);
 	cfg.animations.enabled = true;
+	sgeom = saved_sgeom;
 	fixture_finish(&f);
 }
 

@@ -100,6 +100,7 @@ static void bug_actions_and_status(void)
 
 	cfg.input.repeat_rate = 40;
 	cfg.input.repeat_delay = 250;
+	strcpy(cfg.input.xkb_layout, "us,ru");
 	kb_group = createkeyboardgroup();
 	wl_list_init(&kb_group->destroy.link);
 	const xkb_keysym_t sym = XKB_KEY_a;
@@ -114,6 +115,16 @@ static void bug_actions_and_status(void)
 	keyrepeat(kb_group);
 	assert(f.m.gaps == gaps && kb_group->nsyms == 0);
 	locked = 0;
+	/* The physical A key must match logo-less "a" even though the keymap
+	 * also contains a non-English layout. */
+	struct xkb_keymap *keymap = xkb_state_get_keymap(
+			kb_group->wlr_group->keyboard.xkb_state);
+	xkb_keycode_t a_key = xkb_keymap_key_by_name(keymap, "AC01");
+	assert(a_key != XKB_KEYCODE_INVALID);
+	gaps = f.m.gaps;
+	assert(keybinding_layout_independent(0,
+			&kb_group->wlr_group->keyboard, a_key));
+	assert(f.m.gaps != gaps);
 	cfg.nkeybinds = 0;
 	cfg.keybinds = NULL;
 

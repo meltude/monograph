@@ -98,10 +98,14 @@ buttonpress(struct wl_listener *listener, void *data)
 				grabc = NULL;
 				return;
 			}
+			int resizing = cursor_mode == CurResize;
 			cursor_mode = CurNormal;
-			/* Drop the window off on its new monitor */
-			selmon = xytomon(cursor->x, cursor->y);
-			setmon(grabc, selmon, 0);
+			/* A resize stays on its monitor; moving drops the window
+			 * off on the monitor under the cursor. */
+			if (!resizing) {
+				selmon = xytomon(cursor->x, cursor->y);
+				setmon(grabc, selmon, 0);
+			}
 			grabc = NULL;
 			return;
 		}
@@ -344,6 +348,37 @@ keybinding(uint32_t mods, xkb_keysym_t sym)
 }
 
 
+/* Match the binding by physical key, checking the same key across every
+ * layout and the first two levels (base and shifted). This keeps bindings
+ * such as logo+a working when the active layout is not English. */
+static int
+keybinding_layout_independent(uint32_t mods, struct wlr_keyboard *keyboard,
+		xkb_keycode_t keycode)
+{
+	struct xkb_keymap *keymap = xkb_state_get_keymap(keyboard->xkb_state);
+	xkb_layout_index_t nlayouts =
+			xkb_keymap_num_layouts_for_key(keymap, keycode);
+
+	for (xkb_layout_index_t layout = 0; layout < nlayouts; layout++) {
+		xkb_level_index_t nlevels =
+				xkb_keymap_num_levels_for_key(keymap, keycode, layout);
+
+		if (nlevels > 2)
+			nlevels = 2;
+		for (xkb_level_index_t level = 0; level < nlevels; level++) {
+			const xkb_keysym_t *syms;
+			int nsyms = xkb_keymap_key_get_syms_by_level(keymap,
+					keycode, layout, level, &syms);
+
+			for (int i = 0; i < nsyms; i++)
+				if (keybinding(mods, syms[i]))
+					return 1;
+		}
+	}
+	return 0;
+}
+
+
 void
 keypress(struct wl_listener *listener, void *data)
 {
@@ -401,7 +436,9 @@ keypress(struct wl_listener *listener, void *data)
 		}
 	}
 
-	 /* Try state-aware syms first, then base syms (catches shifted digit binds). */
+	 /* Try state-aware syms first, then base syms (catches shifted digit
+	  * binds), then the physical key in every layout so bindings keep
+	  * working while a non-English layout is active. */
 	if (!locked && event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
 		for (i = 0; i < nsyms && !handled; i++)
 			handled = keybinding(mods, syms[i]);
@@ -409,11 +446,15 @@ keypress(struct wl_listener *listener, void *data)
 			for (i = 0; i < base_nsyms && !handled; i++)
 				handled = keybinding(mods, base_syms[i]);
 		}
+		if (!handled)
+			handled = keybinding_layout_independent(mods,
+					&group->wlr_group->keyboard, keycode);
 	}
 
 	if (handled && group->wlr_group->keyboard.repeat_info.delay > 0) {
 		group->mods = mods;
 		group->keysyms = base_syms;
+		group->keycode = keycode;
 		group->nsyms = base_nsyms;
 		wl_event_source_timer_update(group->key_repeat_source,
 				group->wlr_group->keyboard.repeat_info.delay);
@@ -450,7 +491,7 @@ int
 keyrepeat(void *data)
 {
 	KeyboardGroup *group = data;
-	int i;
+	int handled = 0;
 	if (locked) {
 		group->nsyms = 0;
 		return 0;
@@ -461,12 +502,95 @@ keyrepeat(void *data)
 	wl_event_source_timer_update(group->key_repeat_source,
 			1000 / group->wlr_group->keyboard.repeat_info.rate);
 
-	for (i = 0; i < group->nsyms; i++)
-		keybinding(group->mods, group->keysyms[i]);
+	for (int i = 0; i < group->nsyms && !handled; i++)
+		handled = keybinding(group->mods, group->keysyms[i]);
+	if (!handled)
+		keybinding_layout_independent(group->mods,
+				&group->wlr_group->keyboard, group->keycode);
 
 	return 0;
 }
 
+
+
+/* Pick the edges/corner being dragged: near a border, resize that edge;
+ * anywhere else, use the nearest corner. */
+static uint32_t
+resize_edges_at(Client *c, double x, double y)
+{
+	int margin = MIN(24, MIN(c->geom.width / 4, c->geom.height / 4));
+	uint32_t edges = 0;
+
+	if (margin < 1)
+		margin = 1;
+	if (x < c->geom.x + margin)
+		edges |= WLR_EDGE_LEFT;
+	else if (x >= c->geom.x + c->geom.width - margin)
+		edges |= WLR_EDGE_RIGHT;
+	if (y < c->geom.y + margin)
+		edges |= WLR_EDGE_TOP;
+	else if (y >= c->geom.y + c->geom.height - margin)
+		edges |= WLR_EDGE_BOTTOM;
+	if (!edges) {
+		edges = x < c->geom.x + c->geom.width / 2.0
+				? WLR_EDGE_LEFT : WLR_EDGE_RIGHT;
+		edges |= y < c->geom.y + c->geom.height / 2.0
+				? WLR_EDGE_TOP : WLR_EDGE_BOTTOM;
+	}
+	return edges;
+}
+
+
+static const char *
+resize_cursor_name(uint32_t edges)
+{
+	switch (edges & (WLR_EDGE_LEFT | WLR_EDGE_RIGHT
+			| WLR_EDGE_TOP | WLR_EDGE_BOTTOM)) {
+	case WLR_EDGE_LEFT | WLR_EDGE_TOP: return "nw-resize";
+	case WLR_EDGE_RIGHT | WLR_EDGE_TOP: return "ne-resize";
+	case WLR_EDGE_LEFT | WLR_EDGE_BOTTOM: return "sw-resize";
+	case WLR_EDGE_RIGHT | WLR_EDGE_BOTTOM: return "se-resize";
+	case WLR_EDGE_LEFT: return "w-resize";
+	case WLR_EDGE_RIGHT: return "e-resize";
+	case WLR_EDGE_TOP: return "n-resize";
+	case WLR_EDGE_BOTTOM: return "s-resize";
+	default: return "se-resize";
+	}
+}
+
+
+/* Keep the edges opposite the dragged ones fixed while the dragged edges
+ * follow the pointer delta from the start of the resize. */
+static struct wlr_box
+resize_box(Client *c, uint32_t edges, struct wlr_box orig, int dx, int dy)
+{
+	int min_size = 1 + 2 * (int)c->bw;
+	int x = orig.x, y = orig.y, w = orig.width, h = orig.height;
+
+	if (edges & WLR_EDGE_LEFT) {
+		x += dx;
+		w -= dx;
+	} else if (edges & WLR_EDGE_RIGHT) {
+		w += dx;
+	}
+	if (edges & WLR_EDGE_TOP) {
+		y += dy;
+		h -= dy;
+	} else if (edges & WLR_EDGE_BOTTOM) {
+		h += dy;
+	}
+	if (w < min_size) {
+		if (edges & WLR_EDGE_LEFT)
+			x = orig.x + orig.width - min_size;
+		w = min_size;
+	}
+	if (h < min_size) {
+		if (edges & WLR_EDGE_TOP)
+			y = orig.y + orig.height - min_size;
+		h = min_size;
+	}
+	return (struct wlr_box){x, y, w, h};
+}
 
 
 void
@@ -591,8 +715,10 @@ motionnotify(uint32_t time, struct wlr_input_device *device, double dx, double d
 			canvas_layout(grabc->mon);
 			return;
 		}
-		resize(grabc, (struct wlr_box){.x = grabc->geom.x, .y = grabc->geom.y,
-			.width = (int)round(cursor->x) - grabc->geom.x, .height = (int)round(cursor->y) - grabc->geom.y}, 1);
+		int dx = (int)round(cursor->x) - grabcx;
+		int dy = (int)round(cursor->y) - grabcy;
+
+		resize(grabc, resize_box(grabc, resize_edges, resize_orig, dx, dy), 1);
 		if (grabc->mon && (grabc->mon->canvas_tags & grabc->mon->tagset[grabc->mon->seltags])) {
 			grabc->world_width = grabc->geom.width / grabc->mon->zoom;
 			grabc->world_height = grabc->geom.height / grabc->mon->zoom;
@@ -726,12 +852,12 @@ moveresize(const Arg *arg)
 		wlr_cursor_set_xcursor(cursor, cursor_mgr, "all-scroll");
 		break;
 	case CurResize:
-		/* Doesn't work for X11 output - the next absolute motion event
-		 * returns the cursor to where it started */
-		wlr_cursor_warp_closest(cursor, NULL,
-				grabc->geom.x + grabc->geom.width,
-				grabc->geom.y + grabc->geom.height);
-		wlr_cursor_set_xcursor(cursor, cursor_mgr, "se-resize");
+		resize_edges = resize_edges_at(grabc, cursor->x, cursor->y);
+		resize_orig = grabc->geom;
+		grabcx = (int)round(cursor->x);
+		grabcy = (int)round(cursor->y);
+		wlr_cursor_set_xcursor(cursor, cursor_mgr,
+				resize_cursor_name(resize_edges));
 		break;
 	}
 }

@@ -533,7 +533,6 @@ void
 resize(Client *c, struct wlr_box geo, int interact)
 {
 	struct wlr_box *bbox, from, target = c->geom;
-	int resizing = interact && cursor_mode == CurResize && grabc == c;
 	double from_scale = client_frame_scale(c, anim_now());
 
 	if (!c->mon || !client_surface(c)->mapped)
@@ -546,13 +545,14 @@ resize(Client *c, struct wlr_box geo, int interact)
 	c->geom = geo;
 	applybounds(c, bbox);
 
-	/* Layout changes and pointer resizes ease from the displayed box;
-	 * pointer moves follow directly. Canvas placement owns position.
+	/* Pointer moves and resizes follow the pointer directly so the dragged
+	 * edge tracks it without a 300 ms lag. Layout changes, fullscreen
+	 * transitions and canvas placement ease from the displayed box.
 	 * commitnotify() resizes to the same target on every client commit,
 	 * which must leave a running animation alone. */
 	if (wlr_box_equal(&target, &c->geom))
 		;
-	else if (!c->placed || (!resizing && (interact || canvas_active(c))))
+	else if (!c->placed || interact || canvas_active(c))
 		c->geom_start = 0;
 	else if (!wlr_box_equal(&from, &c->geom) && (c->geom_start = anim_start(c->mon))) {
 		c->geom_from = from;

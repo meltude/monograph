@@ -220,6 +220,7 @@ typedef struct {
 
 	int nsyms;
 	const xkb_keysym_t *keysyms; /* invalid if nsyms == 0 */
+	xkb_keycode_t keycode; /* physical key that started key repeat */
 	uint32_t mods; /* invalid if nsyms == 0 */
 	struct wl_event_source *key_repeat_source;
 
@@ -586,7 +587,9 @@ static struct wlr_seat *seat;
 static KeyboardGroup *kb_group;
 static unsigned int cursor_mode;
 static Client *grabc;
-static int grabcx, grabcy; /* client-relative */
+static int grabcx, grabcy; /* move offset or resize start cursor position */
+static uint32_t resize_edges; /* WLR_EDGE_* being dragged in a floating resize */
+static struct wlr_box resize_orig; /* geometry at the start of a resize */
 static Monitor *panmon; /* monitor whose canvas a CurCanvasPan drag moves */
 
 /* Tile-drag preselect recomputes every motion event while cursor_mode ==
