@@ -108,6 +108,32 @@ Normally used from `buttons`, because operation follows pointer until button
 release. Hold `Shift` while resizing a floating window to preserve its aspect
 ratio.
 
+### `move`
+
+Move the focused window. Floating windows move by pixels; tiled windows move
+inside the dwindle tree and fall through to the adjacent output at an edge.
+
+```lua
+monograph.action("move", "left", "20", "px")
+monograph.action("move", "right")
+monograph.action("move", "center")
+monograph.action("move", "workspace", "4")
+monograph.action("move", "output", "left")
+```
+
+Accepted forms:
+
+- `move left|right|up|down [amount] [px]` — default amount is `10`.
+- `move center`
+- `move workspace <tag-mask>`
+- `move output <left|right|up|down>`
+- Optional `window`, `container`, and `to` words are ignored, so
+  `move window to output left` works.
+
+Tiled movement uses the same directional nearest-neighbor logic as `swapdir`.
+If no neighbor exists in that direction, the window moves to the adjacent
+output.
+
 ### `resize`
 
 Sway-style keyboard resize for the focused client. Tiled clients adjust the

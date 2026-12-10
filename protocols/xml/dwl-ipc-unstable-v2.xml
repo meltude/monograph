@@ -23,7 +23,7 @@
     DEALINGS IN THE SOFTWARE.
   </copyright>
 
-  <interface name="zdwl_ipc_manager_v2" version="2">
+  <interface name="zdwl_ipc_manager_v2" version="3">
     <description summary="manage dwl state">
       This interface is exposed as a global in the Wayland registry and allows
       clients to query and set dwl state.
@@ -69,7 +69,7 @@
     </event>
   </interface>
 
-  <interface name="zdwl_ipc_output_v2" version="2">
+  <interface name="zdwl_ipc_output_v2" version="3">
     <description summary="interact with dwl output state">
       Observe and control a dwl output.
     </description>
@@ -179,6 +179,13 @@
         Indicates the floating state changed.
       </description>
       <arg name="is_floating" type="uint"/>
+    </event>
+
+    <event name="mode" since="3">
+      <description summary="active binding mode changed">
+        Indicates the active modal keybinding mode.
+      </description>
+      <arg name="mode" type="string"/>
     </event>
   </interface>
 </protocol>

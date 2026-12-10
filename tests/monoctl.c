@@ -45,6 +45,40 @@ int test_display_flush(struct wl_display *display)
 	return 0;
 }
 
+static void
+json_output_test(void)
+{
+	FILE *out = tmpfile();
+	assert(out);
+	int saved = dup(STDOUT_FILENO);
+	assert(saved >= 0);
+	fflush(stdout);
+	assert(dup2(fileno(out), STDOUT_FILENO) >= 0);
+
+	jflag = 1;
+	tagcount = 2;
+	dwl_ipc_output_active(NULL, NULL, 1);
+	dwl_ipc_output_mode(NULL, NULL, "resize");
+	dwl_ipc_output_title(NULL, NULL, "foo\"bar");
+	dwl_ipc_output_tag(NULL, NULL, 0, 1, 1, 1);
+	dwl_ipc_output_frame(NULL, NULL);
+	fflush(stdout);
+
+	assert(dup2(saved, STDOUT_FILENO) >= 0);
+	close(saved);
+	rewind(out);
+	char buf[2048];
+	size_t n = fread(buf, 1, sizeof(buf) - 1, out);
+	buf[n] = '\0';
+	fclose(out);
+
+	assert(strstr(buf, "\"active\":1"));
+	assert(strstr(buf, "\"mode\":\"resize\""));
+	assert(strstr(buf, "\"title\":\"foo\\\"bar\""));
+	assert(strstr(buf, "\"tags\":["));
+	jflag = 0;
+}
+
 int main(void)
 {
 	pid_t pid = fork();
@@ -84,6 +118,7 @@ int main(void)
 	}
 	assert(waitpid(pid, &status, 0) == pid);
 	assert(WIFEXITED(status) && !WEXITSTATUS(status));
+	json_output_test();
 	puts("monoctl regressions passed");
 	return 0;
 }

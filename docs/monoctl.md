@@ -51,6 +51,8 @@ monoctl -g -l     # layout
 monoctl -g -c     # focused client title and app ID
 monoctl -g -m     # fullscreen state
 monoctl -g -f     # floating state
+monoctl -g -M     # active modal binding mode
+monoctl -g -j     # JSON output (includes mode, tags, client and output state)
 ```
 
 Read one output by name:
@@ -61,6 +63,23 @@ monoctl -o eDP-1 -g -t -l
 ```
 
 Without `-o OUTPUT`, state is printed for all outputs.
+
+## JSON Output
+
+`-j` emits one compact JSON object per output per frame. This is easier to
+parse than the text lines and always includes the active mode:
+
+```sh
+monoctl -g -j
+monoctl -w -j | jq -r '"\(.output) \(.mode)"'
+monoctl -g -j | jq -r '.mode'
+```
+
+Example object:
+
+```json
+{"output":"eDP-1","active":1,"mode":"resize","layout":"[T]","title":"foot","appid":"foot","fullscreen":0,"floating":0,"tags":[{"index":0,"state":1,"clients":1,"focused":1}]}
+```
 
 ## Watch Changes
 
@@ -93,18 +112,11 @@ done
 
 ## Change Layout
 
-Select layout by name:
+Monograph currently has one compiled layout, dwindle (`[T]`).
 
 ```sh
 monoctl -s -l '[T]'
-monoctl -s -l '><>'
-```
-
-Or use zero-based layout index:
-
-```sh
 monoctl -s -l 0
-monoctl -s -l 1
 ```
 
 Target one output:

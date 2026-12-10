@@ -327,6 +327,103 @@ static void bug_resize_commands(void)
 	fixture_finish(&g);
 }
 
+static void bug_move_commands(void)
+{
+	Fixture f;
+	fixture_init(&f);
+	f.m.lt[0] = f.m.lt[1] = &layouts[0];
+	cfg.animations.enabled = false;
+	Client extra = {
+		.mon = &f.m,
+		.tags = 1,
+		.surface.xdg = &f.xdg,
+	};
+	wl_list_insert(&clients, &extra.link);
+	DwindleNode **root = &f.m.dwindle_root[0];
+	dwindle_insert(root, &f.c, NULL, NULL);
+	dwindle_insert(root, &extra, &f.c, NULL);
+	(*root)->box = (struct wlr_box){1920, 100, 1000, 700};
+	dwindle_recalc(*root, 0);
+	assert((*root)->children[0]->client == &f.c);
+
+	char args[CFG_MAX_ARGS][CFG_MAX_STRLEN] = {{0}};
+	strcpy(args[0], "right");
+	strcpy(args[1], "10");
+	strcpy(args[2], "px");
+	dispatch_action("move", args, 3);
+	assert((*root)->children[1]->client == &f.c);
+
+	dwindle_free_tree(*root);
+	*root = NULL;
+	wl_list_remove(&extra.link);
+	cfg.animations.enabled = true;
+	fixture_finish(&f);
+
+	Fixture g;
+	fixture_init(&g);
+	struct wlr_box saved_sgeom = sgeom;
+	sgeom = (struct wlr_box){0, 0, 4000, 3000};
+	g.m.lt[0] = g.m.lt[1] = &layouts[0];
+	g.c.isfloating = 1;
+	g.c.geom = (struct wlr_box){100, 100, 400, 300};
+	int x = g.c.geom.x;
+
+	strcpy(args[0], "left");
+	strcpy(args[1], "20");
+	strcpy(args[2], "px");
+	dispatch_action("move", args, 3);
+	assert(g.c.geom.x == x - 20);
+
+	strcpy(args[0], "center");
+	dispatch_action("move", args, 1);
+	assert(g.c.geom.x == g.m.w.x + (g.m.w.width - g.c.geom.width) / 2);
+	assert(g.c.geom.y == g.m.w.y + (g.m.w.height - g.c.geom.height) / 2);
+
+	sgeom = saved_sgeom;
+	fixture_finish(&g);
+}
+
+static void bug_human_status(void)
+{
+	Fixture f;
+	fixture_init(&f);
+	f.m.lt[0] = f.m.lt[1] = &layouts[0];
+	strcpy(cfg.status_format, "human");
+	strcpy(cfg.key_mode, "resize");
+
+	FILE *out = tmpfile();
+	assert(out);
+	int saved = dup(STDOUT_FILENO);
+	assert(saved >= 0);
+	fflush(stdout);
+	assert(dup2(fileno(out), STDOUT_FILENO) >= 0);
+	status_emit();
+	status_emit(); /* unchanged state must not repeat the line */
+	fflush(stdout);
+	assert(dup2(saved, STDOUT_FILENO) >= 0);
+	close(saved);
+
+	rewind(out);
+	char buf[4096];
+	size_t n = fread(buf, 1, sizeof(buf) - 1, out);
+	buf[n] = '\0';
+	fclose(out);
+
+	assert(strstr(buf, "TEST"));
+	assert(strstr(buf, "tags=1"));
+	assert(strstr(buf, "mode=resize"));
+	assert(!strstr(buf, "title \n"));
+	int lines = 0;
+	for (char *p = buf; *p; p++)
+		if (*p == '\n')
+			lines++;
+	assert(lines == 1);
+
+	strcpy(cfg.status_format, "auto");
+	strcpy(cfg.key_mode, "default");
+	fixture_finish(&f);
+}
+
 static void bug_hit_testing(void)
 {
 	/* A scene rectangle without an owner must safely reach the root. */
@@ -480,6 +577,7 @@ static void bug_roundtrip(void)
 }
 
 static unsigned bug_tag_count, bug_ipc_frames;
+static char bug_ipc_mode_name[CFG_MAX_STRLEN];
 static void bug_ipc_tag(void *data, struct zdwl_ipc_output_v2 *output,
 		uint32_t tag, uint32_t state, uint32_t count, uint32_t focused)
 {
@@ -489,6 +587,11 @@ static void bug_ipc_tag(void *data, struct zdwl_ipc_output_v2 *output,
 static void bug_ipc_frame(void *data, struct zdwl_ipc_output_v2 *output) { bug_ipc_frames++; }
 static void bug_ipc_u32(void *data, struct zdwl_ipc_output_v2 *output, uint32_t value) {}
 static void bug_ipc_string(void *data, struct zdwl_ipc_output_v2 *output, const char *value) {}
+static void bug_ipc_mode(void *data, struct zdwl_ipc_output_v2 *output,
+		const char *mode)
+{
+	snprintf(bug_ipc_mode_name, sizeof(bug_ipc_mode_name), "%s", mode);
+}
 static void bug_ipc_toggle(void *data, struct zdwl_ipc_output_v2 *output) {}
 static void bug_ipc_tags(void *data, struct zdwl_ipc_manager_v2 *manager, uint32_t count) {}
 static void bug_ipc_layout(void *data, struct zdwl_ipc_manager_v2 *manager, const char *name) {}
@@ -506,25 +609,27 @@ static void bug_ipc(void)
 		.tags = bug_ipc_tags, .layout = bug_ipc_layout,
 	};
 	zdwl_ipc_manager_v2_add_listener(manager, &manager_listener, NULL);
-	ipc_bind(test_client, NULL, 2, wl_proxy_get_id((struct wl_proxy *)manager));
+	ipc_bind(test_client, NULL, 3, wl_proxy_get_id((struct wl_proxy *)manager));
 	struct zdwl_ipc_output_v2 *proxy = (void *)wl_proxy_create(
 			(struct wl_proxy *)manager, &zdwl_ipc_output_v2_interface);
 	const struct zdwl_ipc_output_v2_listener listener = {
 		.tag = bug_ipc_tag, .frame = bug_ipc_frame, .active = bug_ipc_u32,
 		.layout = bug_ipc_u32, .title = bug_ipc_string, .appid = bug_ipc_string,
 		.layout_symbol = bug_ipc_string, .fullscreen = bug_ipc_u32,
-		.floating = bug_ipc_u32, .toggle_visibility = bug_ipc_toggle,
+		.floating = bug_ipc_u32, .mode = bug_ipc_mode,
+		.toggle_visibility = bug_ipc_toggle,
 	};
 	zdwl_ipc_output_v2_add_listener(proxy, &listener, NULL);
 	IpcOutput *out = ecalloc(1, sizeof(*out));
 	out->mon = &f.m;
-	out->resource = wl_resource_create(test_client, &zdwl_ipc_output_v2_interface, 2,
+	out->resource = wl_resource_create(test_client, &zdwl_ipc_output_v2_interface, 3,
 			wl_proxy_get_id((struct wl_proxy *)proxy));
 	wl_resource_set_implementation(out->resource, &ipc_output_impl, out, ipc_output_destroy);
 	wl_list_insert(&ipc_outputs, &out->link);
 	status_emit();
 	bug_roundtrip();
 	assert(bug_tag_count == 2);
+	assert(!strcmp(bug_ipc_mode_name, "default"));
 	zdwl_ipc_manager_v2_release(manager);
 	bug_roundtrip();
 	unsigned frames_before = bug_ipc_frames;
@@ -606,6 +711,8 @@ static void bug_regressions(void)
 	bug_dwindle_depth();
 	bug_tiled_resize();
 	bug_resize_commands();
+	bug_move_commands();
+	bug_human_status();
 	bug_hit_testing();
 	bug_pointer_constraints();
 	bug_output_test();

@@ -143,6 +143,7 @@ typedef struct {
 	bool          bypass_surface_visibility;
 	int           log_level; /* WLR_* log level */
 	char          key_mode[CFG_MAX_STRLEN]; /* active modal binding mode */
+	char          status_format[CFG_MAX_STRLEN]; /* auto, dwl, or human */
 
 	CfgAutostart  autostart[CFG_MAX_AUTOSTART];
 	int           nautostart;

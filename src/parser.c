@@ -837,7 +837,8 @@ l_mono_config(lua_State *L)
 {
 	static const char *const sections[] = {
 		"sloppy_focus", "bypass_surface_visibility", "log_level",
-		"appearance", "animations", "input", "rules", "monitors", "keybinds", "buttons", "autostart",
+		"status_format", "appearance", "animations", "input", "rules",
+		"monitors", "keybinds", "buttons", "autostart",
 	};
 
 	luaL_checktype(L, 1, LUA_TTABLE);
@@ -972,6 +973,7 @@ register_mono_api(lua_State *L)
 	register_mono_action(L, "move_resize", "moveresize");
 	register_mono_action(L, "move_center", "movecenter");
 	register_mono_action(L, "resize", "resize");
+	register_mono_action(L, "move", "move");
 	register_mono_action(L, "mode", "mode");
 	register_mono_action(L, "vt", "chvt");
 	lua_setglobal(L, "mono");
@@ -989,6 +991,7 @@ config_load(const char *path, Config *out)
 
 	memset(cfg, 0, sizeof(*cfg));
 	strcpy(cfg->key_mode, "default");
+	strcpy(cfg->status_format, "auto");
 
 	L = luaL_newstate();
 	if (!L) {
@@ -1025,6 +1028,18 @@ config_load(const char *path, Config *out)
 		}
 	} else {
 		cfg->log_level = WLR_ERROR;
+	}
+	lua_pop(L, 1);
+	lua_getglobal(L, "status_format");
+	if (lua_isstring(L, -1)) {
+		const char *fmt = lua_tostring(L, -1);
+		if (!strcmp(fmt, "auto") || !strcmp(fmt, "dwl") || !strcmp(fmt, "human")) {
+			snprintf(cfg->status_format, sizeof(cfg->status_format), "%s", fmt);
+		} else {
+			fprintf(stderr, "monograph config: unknown status_format '%s', using auto\n",
+			        fmt);
+			strcpy(cfg->status_format, "auto");
+		}
 	}
 	lua_pop(L, 1);
 	parse_appearance(L, &cfg->appearance);

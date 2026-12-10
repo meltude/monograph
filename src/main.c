@@ -95,7 +95,7 @@ typedef enum {
 	ActionCanvasPan, ActionTagShift, ActionMoveCenter, ActionView,
 	ActionToggleView, ActionTag, ActionToggleTag, ActionFocusDir,
 	ActionSwapDir, ActionFocusMonitor, ActionSetLayout, ActionTagMonitor,
-	ActionMoveResize, ActionChvt, ActionResize, ActionMode
+	ActionMoveResize, ActionChvt, ActionResize, ActionMode, ActionMove
 } ActionType;
 enum { LyrBg, LyrBottom, LyrTile, LyrFloat, LyrTop, LyrFS, LyrOverlay, LyrBlock, NUM_LAYERS }; /* scene layers */
 enum { ResizeUnitPx, ResizeUnitPpt, ResizeUnitDefault };
@@ -306,6 +306,7 @@ typedef struct {
 
 struct Monitor {
 	MonitorStatus status;
+	char status_text[1024]; /* last human-readable line */
 	int camera_updated;
   double zoom;
   uint32_t canvas_tags;      /* bitmask: which tags are in canvas mode */
@@ -471,7 +472,7 @@ static Monitor *dirtomon(enum wlr_direction dir);
 static void focusclient(Client *c, int lift);
 static void focusmon(const Arg *arg);
 static void focusdir(const Arg *arg);
-static void swapdir(const Arg *arg);
+static int swapdir(const Arg *arg);
 static void swaptiled(Client *a, Client *b);
 static int dwindle_move_to_edge(Client *a, Client *b, DwindleEdge edge);
 static Client *focustop(Monitor *m);
@@ -507,6 +508,7 @@ static void requestmonstate(struct wl_listener *listener, void *data);
 static void resize(Client *c, struct wlr_box geo, int interact);
 static void resizeclient(int grow, uint32_t axis, int amount, int unit);
 static void resizeclientset(uint32_t axis, int amount, int unit);
+static void moveclient(int direction, int amount);
 static void run(char *startup_cmd);
 static void setcursor(struct wl_listener *listener, void *data);
 static void setcursorshape(struct wl_listener *listener, void *data);

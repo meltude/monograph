@@ -31,6 +31,29 @@
     description = "Generate the standard Monograph key and mouse bindings.";
   };
 
+  resizeMode = lib.mkOption {
+    type = lib.types.submodule {
+      options = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Generate the logo+r modal resize mode.";
+        };
+        amount = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 10;
+          description = "Resize step.";
+        };
+        unit = lib.mkOption {
+          type = lib.types.enum [ "px" "ppt" ];
+          default = "ppt";
+          description = "Resize step unit.";
+        };
+      };
+    };
+    default = { };
+  };
+
   autostart = lib.mkOption {
     type = lib.types.listOf lib.types.str;
     default = [ ];
@@ -52,6 +75,15 @@
   logLevel = lib.mkOption {
     type = lib.types.enum [ "silent" "error" "info" "debug" ];
     default = "error";
+  };
+
+  statusFormat = lib.mkOption {
+    type = lib.types.enum [ "auto" "dwl" "human" ];
+    default = "auto";
+    description = ''
+      Status output format. "auto" uses human-readable lines on a terminal
+      or redirected log file, and the dwl line protocol when stdout is a pipe.
+    '';
   };
 
   gaps = lib.mkOption {

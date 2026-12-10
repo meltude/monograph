@@ -57,6 +57,9 @@ monograph.bind("logo+return", monograph.spawn(terminal))
 - `sloppy_focus`: focus window on pointer entry.
 - `bypass_surface_visibility`: count hidden-surface idle inhibitors.
 - `log_level`: `"silent"`, `"error"`, `"info"`, `"debug"`.
+- `status_format`: `"auto"` (human lines on a terminal or redirected log file,
+  dwl lines in a pipe), `"human"` for compact readable monitor lines, or
+  `"dwl"` for the legacy field-per-line protocol.
 - Colors: `0xRRGGBBAA`, or a `"#RRGGBB"` / `"#RRGGBBAA"` string.
 - `appearance.smart_gaps = true`: removes gaps with one tiled window.
 - Input strings: `scroll_method` is `"2fg"`, `"edge"`, `"button"`; `click_method`
@@ -146,7 +149,7 @@ end)
 Factories: `spawn`, `kill_client`, `toggle_floating`, `toggle_fullscreen`,
 `toggle_gaps`, `quit`, `view`, `toggle_view`, `tag`, `toggle_tag`, `view_shift`,
 `tag_shift`, `focus`, `swap`, `focus_monitor`, `move_to_monitor`, `layout`,
-`move_resize`, `move_center`, `resize`, `mode`, `vt`.
+`move_resize`, `move_center`, `move`, `resize`, `mode`, `vt`.
 
 Factory arguments become action strings; numbers are converted to strings. Use
 `monograph.action(name, ...)` inside callbacks for dynamic behavior. Binding combos are

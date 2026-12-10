@@ -31,10 +31,19 @@ static int lflag;
 static int cflag;
 static int vflag;
 static int mflag;
+static int Mflag;
 static int fflag;
+static int jflag;
 static int requests_sent;
 
 static uint32_t occ, seltags, sel, urg;
+
+/* Per-output JSON state, emitted on the frame event. */
+static uint32_t json_active, json_fullscreen, json_floating;
+static char *json_mode, *json_title, *json_appid, *json_layout;
+static uint32_t json_tag_state[32];
+static uint32_t json_tag_clients[32];
+static uint32_t json_tag_focused[32];
 
 static char *output_name;
 static char *focused_output;
@@ -77,6 +86,45 @@ static const struct zdwl_ipc_manager_v2_listener dwl_ipc_listener = {
 	.layout = dwl_ipc_layout
 };
 
+static const char *
+output_label(void *data)
+{
+	if (data)
+		return data;
+	if (output_name && *output_name)
+		return output_name;
+	return focused_output;
+}
+
+static void
+json_set_string(char **dst, const char *src)
+{
+	free(*dst);
+	*dst = src ? strdup(src) : NULL;
+}
+
+static void
+json_string(const char *s)
+{
+	putchar('"');
+	for (; s && *s; s++) {
+		unsigned char c = (unsigned char)*s;
+		switch (c) {
+		case '"': fputs("\\\"", stdout); break;
+		case '\\': fputs("\\\\", stdout); break;
+		case '\n': fputs("\\n", stdout); break;
+		case '\r': fputs("\\r", stdout); break;
+		case '\t': fputs("\\t", stdout); break;
+		default:
+			if (c < 0x20)
+				printf("\\u%04x", c);
+			else
+				putchar(c);
+		}
+	}
+	putchar('"');
+}
+
 static void
 dwl_ipc_output_toggle_visibility(void *data, struct zdwl_ipc_output_v2 *dwl_ipc_output)
 {
@@ -94,8 +142,12 @@ dwl_ipc_output_active(void *data, struct zdwl_ipc_output_v2 *dwl_ipc_output,
 		free(focused_output);
 		focused_output = data ? strdup(data) : NULL;
 	}
+	if (jflag) {
+		json_active = !!active;
+		return;
+	}
 	if (!oflag) return;
-	char *oname = data;
+	const char *oname = output_label(data);
 	if (oname) printf("%s ", oname);
 	printf("selmon %u\n", !!active);
 }
@@ -104,14 +156,20 @@ static void
 dwl_ipc_output_tag(void *data, struct zdwl_ipc_output_v2 *dwl_ipc_output,
 	uint32_t tag, uint32_t state, uint32_t clients, uint32_t focused)
 {
-	if (!tflag) return;
+	if (jflag && tag < 32) {
+		json_tag_state[tag] = state;
+		json_tag_clients[tag] = clients;
+		json_tag_focused[tag] = focused;
+	}
 	/* state is a bitmask: a tag can be both active and urgent */
 	if (state & ZDWL_IPC_OUTPUT_V2_TAG_STATE_ACTIVE) seltags |= 1u<<tag;
 	if (state & ZDWL_IPC_OUTPUT_V2_TAG_STATE_URGENT) urg |= 1u<<tag;
 	if (clients > 0) occ |= 1u<<tag;
 	if (focused) sel |= 1u<<tag;
+	if (jflag || !tflag) return;
 	if (!(mode & GET)) return;
-	if (data) printf("%s ", (char *)data);
+	const char *oname = output_label(data);
+	if (oname) printf("%s ", oname);
 	printf("tag %u %u %u %u\n", tag, state, clients, focused);
 }
 
@@ -125,8 +183,13 @@ static void
 dwl_ipc_output_layout_symbol(void *data, struct zdwl_ipc_output_v2 *dwl_ipc_output,
 	const char *layout)
 {
+	if (jflag) {
+		json_set_string(&json_layout, layout);
+		return;
+	}
 	if (!(lflag && mode & GET)) return;
-	if (data) printf("%s ", (char *)data);
+	const char *oname = output_label(data);
+	if (oname) printf("%s ", oname);
 	printf("layout %s\n", layout);
 }
 
@@ -134,8 +197,13 @@ static void
 dwl_ipc_output_title(void *data, struct zdwl_ipc_output_v2 *dwl_ipc_output,
 	const char *title)
 {
+	if (jflag) {
+		json_set_string(&json_title, title);
+		return;
+	}
 	if (!(cflag && mode & GET)) return;
-	if (data) printf("%s ", (char *)data);
+	const char *oname = output_label(data);
+	if (oname) printf("%s ", oname);
 	printf("title %s\n", title);
 }
 
@@ -143,8 +211,13 @@ static void
 dwl_ipc_output_appid(void *data, struct zdwl_ipc_output_v2 *dwl_ipc_output,
 	const char *appid)
 {
+	if (jflag) {
+		json_set_string(&json_appid, appid);
+		return;
+	}
 	if (!(cflag && mode & GET)) return;
-	if (data) printf("%s ", (char *)data);
+	const char *oname = output_label(data);
+	if (oname) printf("%s ", oname);
 	printf("appid %s\n", appid);
 }
 
@@ -152,8 +225,10 @@ static void
 dwl_ipc_output_fullscreen(void *data, struct zdwl_ipc_output_v2 *dwl_ipc_output,
 	uint32_t is_fullscreen)
 {
-	if (!mflag) return;
-	if (data) printf("%s ", (char *)data);
+	json_fullscreen = !!is_fullscreen;
+	if (jflag || !mflag) return;
+	const char *oname = output_label(data);
+	if (oname) printf("%s ", oname);
 	printf("fullscreen %u\n", is_fullscreen);
 }
 
@@ -161,14 +236,53 @@ static void
 dwl_ipc_output_floating(void *data, struct zdwl_ipc_output_v2 *dwl_ipc_output,
 	uint32_t is_floating)
 {
-	if (!fflag) return;
-	if (data) printf("%s ", (char *)data);
+	json_floating = !!is_floating;
+	if (jflag || !fflag) return;
+	const char *oname = output_label(data);
+	if (oname) printf("%s ", oname);
 	printf("floating %u\n", is_floating);
 }
 
 static void
 dwl_ipc_output_frame(void *data, struct zdwl_ipc_output_v2 *dwl_ipc_output)
 {
+	if (jflag) {
+		const char *name = output_label(data);
+		uint32_t i;
+
+		printf("{\"output\":");
+		json_string(name ? name : "");
+		printf(",\"active\":%u,\"mode\":", json_active);
+		json_string(json_mode ? json_mode : "default");
+		printf(",\"layout\":");
+		json_string(json_layout ? json_layout : "");
+		printf(",\"title\":");
+		json_string(json_title ? json_title : "");
+		printf(",\"appid\":");
+		json_string(json_appid ? json_appid : "");
+		printf(",\"fullscreen\":%u,\"floating\":%u,\"tags\":[",
+				json_fullscreen, json_floating);
+		for (i = 0; i < tagcount && i < 32; i++) {
+			if (i)
+				putchar(',');
+			printf("{\"index\":%u,\"state\":%u,\"clients\":%u,"
+					"\"focused\":%u}", i, json_tag_state[i],
+					json_tag_clients[i], json_tag_focused[i]);
+		}
+		printf("]}\n");
+		fflush(stdout);
+
+		json_set_string(&json_mode, NULL);
+		json_set_string(&json_layout, NULL);
+		json_set_string(&json_title, NULL);
+		json_set_string(&json_appid, NULL);
+		json_active = json_fullscreen = json_floating = 0;
+		memset(json_tag_state, 0, sizeof(json_tag_state));
+		memset(json_tag_clients, 0, sizeof(json_tag_clients));
+		memset(json_tag_focused, 0, sizeof(json_tag_focused));
+		return;
+	}
+
 	if (mode & SET) {
 		if (requests_sent) return;
 		const char *target = output_name && *output_name ? output_name : focused_output;
@@ -267,6 +381,20 @@ dwl_ipc_output_frame(void *data, struct zdwl_ipc_output_v2 *dwl_ipc_output)
 	fflush(stdout);
 }
 
+static void
+dwl_ipc_output_mode(void *data, struct zdwl_ipc_output_v2 *dwl_ipc_output,
+	const char *mode_name)
+{
+	if (jflag) {
+		json_set_string(&json_mode, mode_name);
+		return;
+	}
+	if (!(Mflag && (mode & GET))) return;
+	const char *oname = output_label(data);
+	if (oname) printf("%s ", oname);
+	printf("mode %s\n", mode_name);
+}
+
 static const struct zdwl_ipc_output_v2_listener dwl_ipc_output_listener = {
 	.toggle_visibility = dwl_ipc_output_toggle_visibility,
 	.active = dwl_ipc_output_active,
@@ -277,6 +405,7 @@ static const struct zdwl_ipc_output_v2_listener dwl_ipc_output_listener = {
 	.layout_symbol = dwl_ipc_output_layout_symbol,
 	.fullscreen = dwl_ipc_output_fullscreen,
 	.floating = dwl_ipc_output_floating,
+	.mode = dwl_ipc_output_mode,
 	.frame = dwl_ipc_output_frame,
 };
 
@@ -353,7 +482,7 @@ global_add(void *data, struct wl_registry *wl_registry,
 		wl_output_add_listener(o, &output_listener, tracked);
 	} else if (strcmp(interface, zdwl_ipc_manager_v2_interface.name) == 0) {
 		dwl_ipc_manager = wl_registry_bind(wl_registry, name,
-			&zdwl_ipc_manager_v2_interface, version < 2 ? version : 2);
+			&zdwl_ipc_manager_v2_interface, version < 3 ? version : 3);
 		zdwl_ipc_manager_v2_add_listener(dwl_ipc_manager, &dwl_ipc_listener, NULL);
 	}
 }
@@ -387,7 +516,8 @@ usage(int code)
 			"usage:"
 			"\t%1$s [-OTLPF]\n"
 			"\t%1$s [-o <output>] -s [-t <tags>] [-l <layout>] [-c <tags>]\n"
-			"\t%1$s [-o <output>] (-g | -w) [-FOotlcvmf]\n",
+			"\t%1$s [-o <output>] (-g | -w) [-FOotlcvmfM]\n"
+			"\t%1$s [-o <output>] (-g | -w) -j\n",
 			argv0);
 	exit(code);
 }
@@ -477,6 +607,16 @@ main(int argc, char *argv[])
 		if (mode & SET) usage(1);
 		mode |= GET;
 		break;
+	case 'M':
+		Mflag = 1;
+		if (mode & SET) usage(1);
+		mode |= GET;
+		break;
+	case 'j':
+		jflag = 1;
+		if (mode & SET) usage(1);
+		mode |= GET;
+		break;
 	default:
 		fprintf(stderr, "%s: bad option: -%c\n", argv0, ARGC());
 		usage(1);
@@ -489,8 +629,12 @@ main(int argc, char *argv[])
 		usage(1);
 	}
 	if (mode == NONE) usage(1);
-	if (mode & GET && !(oflag || tflag || lflag || Oflag || Tflag || Lflag || Pflag || Fflag || cflag || vflag || mflag || fflag))
+	if (mode & GET && !(oflag || tflag || lflag || Oflag || Tflag || Lflag
+			|| Pflag || Fflag || cflag || vflag || mflag || fflag
+			|| Mflag || jflag)) {
 		oflag = tflag = lflag = cflag = vflag = mflag = fflag = Fflag = 1;
+		Mflag = 1;
+	}
 
 	display = wl_display_connect(NULL);
 	if (!display) die("bad display");
@@ -524,7 +668,7 @@ main(int argc, char *argv[])
 		if (wl_display_roundtrip(display) < 0) die("failed to apply changes");
 	}
 
-	if (Fflag && !(mode == WATCH) && focused_output)
+	if (Fflag && !jflag && !(mode == WATCH) && focused_output)
 		printf("focusmon %s\n", focused_output);
 
 	if (mode == WATCH)

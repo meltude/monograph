@@ -19,7 +19,7 @@ I would probably just submit raphi's patchset but I don't think that would be po
       reset.
   </description>
 
-  <interface name="zdwl_ipc_manager_v2" version="2">
+  <interface name="zdwl_ipc_manager_v2" version="3">
     <description summary="manage dwl state">
       This interface is exposed as a global in wl_registry.
 
@@ -60,7 +60,7 @@ I would probably just submit raphi's patchset but I don't think that would be po
     </event>
   </interface>
 
-  <interface name="zdwl_ipc_output_v2" version="2">
+  <interface name="zdwl_ipc_output_v2" version="3">
     <description summary="control dwl output">
       Observe and control a dwl output.
 
@@ -176,6 +176,14 @@ I would probably just submit raphi's patchset but I don't think that would be po
           Indicates if the selected client on this output is floating.
       </description>
       <arg name="is_floating" type="uint" summary="If the selected client is floating. Nonzero is valid, zero invalid"/>
+    </event>
+
+    <!-- Version 3 -->
+    <event name="mode" since="3">
+      <description summary="Update the active binding mode">
+          Indicates the active modal keybinding mode.
+      </description>
+      <arg name="mode" type="string" summary="active mode name"/>
     </event>
   </interface>
 </protocol>

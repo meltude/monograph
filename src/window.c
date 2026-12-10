@@ -754,6 +754,46 @@ resizeclientset(uint32_t axis, int amount, int unit)
 }
 
 
+static void
+move_floating_client(Client *c, int direction, int amount)
+{
+	struct wlr_box box = c->geom;
+
+	switch (direction) {
+	case WLR_DIRECTION_LEFT: box.x -= amount; break;
+	case WLR_DIRECTION_RIGHT: box.x += amount; break;
+	case WLR_DIRECTION_UP: box.y -= amount; break;
+	case WLR_DIRECTION_DOWN: box.y += amount; break;
+	default: return;
+	}
+	struct wlr_box visible;
+	if (wlr_box_intersection(&visible, &box, &sgeom))
+		resize(c, box, 1);
+}
+
+
+static void
+moveclient(int direction, int amount)
+{
+	Client *c = focustop(selmon);
+	Arg arg = {.i = direction};
+
+	if (!c || c->isfullscreen)
+		return;
+	if (amount <= 0)
+		amount = 10;
+
+	if (c->isfloating) {
+		move_floating_client(c, direction, amount);
+		return;
+	}
+
+	/* Move within the dwindle tree; at an edge, move to the next output. */
+	if (!swapdir(&arg))
+		tagmon(&arg);
+}
+
+
 void
 setfloating(Client *c, int floating)
 {
@@ -917,7 +957,7 @@ togglegaps(const Arg *arg)
 
 /* swapdir is essentially focusdir but swap */
 
-void
+int
 swapdir(const Arg *arg)
 {
 	Client *c, *other = NULL;
@@ -926,7 +966,7 @@ swapdir(const Arg *arg)
 	double bestdist = 1e18, dist;
 
 	if (!sel || sel->isfloating || sel->isfullscreen)
-		return;
+		return 0;
 
 	client_center(sel, &sx, &sy);
 
@@ -941,7 +981,7 @@ swapdir(const Arg *arg)
 		case WLR_DIRECTION_RIGHT: if (cx <= sx) continue; break;
 		case WLR_DIRECTION_UP:    if (cy >= sy) continue; break;
 		case WLR_DIRECTION_DOWN:  if (cy <= sy) continue; break;
-		default: return;
+		default: return 0;
 		}
 
 		dist = (double)(cx - sx) * (cx - sx) + (double)(cy - sy) * (cy - sy);
@@ -952,7 +992,7 @@ swapdir(const Arg *arg)
 	}
 
 	if (!other)
-		return;
+		return 0;
 
 	if (selmon->lt[selmon->sellt]->arrange == dwindle) {
 		int ti = current_tag_idx(selmon);
@@ -981,6 +1021,7 @@ swapdir(const Arg *arg)
 
 	focusclient(sel, 1);
 	printstatus();
+	return 1;
 }
 
 

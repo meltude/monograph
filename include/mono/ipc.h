@@ -83,6 +83,9 @@ ipc_send_output_state(IpcOutput *ipc_out)
 			zdwl_ipc_output_v2_send_floating(res, 0);
 		}
 	}
+	if (wl_resource_get_version(res) >= 3)
+		zdwl_ipc_output_v2_send_mode(res,
+				cfg.key_mode[0] ? cfg.key_mode : "default");
 
 	/* frame — signals end of this batch of events */
 	zdwl_ipc_output_v2_send_frame(res);
@@ -252,5 +255,5 @@ ipc_init(void)
 {
 	wl_list_init(&ipc_outputs);
 	ipc_global = wl_global_create(dpy, &zdwl_ipc_manager_v2_interface,
-			2, NULL, ipc_bind);
+			3, NULL, ipc_bind);
 }

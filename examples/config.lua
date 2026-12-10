@@ -8,6 +8,7 @@ monograph.config {
 	sloppy_focus = true,
 	bypass_surface_visibility = false,
 	log_level = "error",
+	status_format = "auto",
 
 	appearance = {
 		gaps = 0,
@@ -91,6 +92,10 @@ monograph.mode_block("resize", function()
 	monograph.bind("l", monograph.resize("grow", "width", 10, "ppt"))
 	monograph.bind("k", monograph.resize("shrink", "height", 10, "ppt"))
 	monograph.bind("j", monograph.resize("grow", "height", 10, "ppt"))
+	monograph.bind("Left", monograph.resize("shrink", "width", 10, "ppt"))
+	monograph.bind("Right", monograph.resize("grow", "width", 10, "ppt"))
+	monograph.bind("Up", monograph.resize("shrink", "height", 10, "ppt"))
+	monograph.bind("Down", monograph.resize("grow", "height", 10, "ppt"))
 	monograph.bind("Return", monograph.mode("default"))
 	monograph.bind("Escape", monograph.mode("default"))
 end)

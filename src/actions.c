@@ -75,6 +75,7 @@ action_type(const char *action)
 	if (!strcmp(action, "chvt")) return ActionChvt;
 	if (!strcmp(action, "resize")) return ActionResize;
 	if (!strcmp(action, "mode")) return ActionMode;
+	if (!strcmp(action, "move")) return ActionMove;
 	return ActionUnknown;
 }
 
@@ -277,7 +278,64 @@ dispatch_action(const char *action, const char (*args)[CFG_MAX_STRLEN], int narg
 		}
 		snprintf(cfg.key_mode, sizeof(cfg.key_mode), "%s", a0);
 		key_mode_changed = 1;
+		printstatus();
 		break;
+	case ActionMove: {
+		int i = 0;
+		const char *cmd;
+
+		if (nargs > 0 && (!strcmp(args[0], "window")
+				|| !strcmp(args[0], "container")))
+			i++;
+		if (i < nargs && !strcmp(args[i], "to"))
+			i++;
+		cmd = i < nargs ? args[i] : NULL;
+		if (!cmd) {
+			fprintf(stderr, "monograph: expected "
+			        "'move left|right|up|down [amount] [px]', "
+			        "'move center', 'move workspace <tags>', or "
+			        "'move output <direction>'\n");
+			break;
+		}
+
+		if (!strcmp(cmd, "left") || !strcmp(cmd, "right")
+				|| !strcmp(cmd, "up") || !strcmp(cmd, "down")) {
+			int amount = 10;
+			int direction = direction_arg(cmd);
+
+			if (i + 1 < nargs && !parse_int_arg(args[i + 1], &amount)) {
+				fprintf(stderr, "monograph: invalid move amount\n");
+				break;
+			}
+			if (i + 2 < nargs && strcmp(args[i + 2], "px")) {
+				fprintf(stderr, "monograph: move only supports px\n");
+				break;
+			}
+			moveclient(direction, amount);
+		} else if (!strcmp(cmd, "center")) {
+			movecenter(&arg);
+		} else if (!strcmp(cmd, "workspace")) {
+			if (i + 1 >= nargs
+					|| !parse_uint_arg(args[i + 1], &arg.ui)) {
+				fprintf(stderr, "monograph: invalid workspace tag mask\n");
+				break;
+			}
+			tag(&arg);
+		} else if (!strcmp(cmd, "output")) {
+			int direction = direction_arg(i + 1 < nargs
+					? args[i + 1] : NULL);
+
+			if (direction < 0) {
+				fprintf(stderr, "monograph: invalid output direction\n");
+				break;
+			}
+			arg.i = direction;
+			tagmon(&arg);
+		} else {
+			fprintf(stderr, "monograph: unknown move target '%s'\n", cmd);
+		}
+		break;
+	}
 	case ActionChvt:
 		if (a0 && !parse_uint_arg(a0, &arg.ui)) {
 			fprintf(stderr, "monograph: invalid VT '%s'\n", a0);

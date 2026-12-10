@@ -126,8 +126,8 @@ It writes `~/.config/monograph/config.lua` through
 All three modules expose the same options:
 
 - `enable`, `package`, `extraConfig`
-- `terminal`, `launcher`, `defaultBindings`, `autostart`
-- `sloppyFocus`, `bypassSurfaceVisibility`, `logLevel`
+- `terminal`, `launcher`, `defaultBindings`, `resizeMode.*`, `autostart`
+- `sloppyFocus`, `bypassSurfaceVisibility`, `logLevel`, `statusFormat`
 - `gaps`, `smartGaps`, `innerBorderPx`, `outerBorderPx`
 - `colors.*`, `animations.*`, `input.*`
 - `monitors` (list of monitor rules)
@@ -136,6 +136,10 @@ All three modules expose the same options:
 `defaultBindings = true` generates the standard bindings, including `logo+T`
 for the terminal and `logo+Space` for the launcher. `logo` means the
 Super/Windows key.
+
+`resizeMode = { enable = true; amount = 10; unit = "ppt"; }` adds a Sway-style
+modal resize mode: `logo+r`, then `h/j/k/l` or arrow keys, with `Return` or
+`Escape` returning to normal mode.
 
 NixOS adds `useSystemConfig`. Home Manager and hjem do not.
 
