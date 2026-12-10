@@ -76,6 +76,7 @@ action_type(const char *action)
 	if (!strcmp(action, "resize")) return ActionResize;
 	if (!strcmp(action, "mode")) return ActionMode;
 	if (!strcmp(action, "move")) return ActionMove;
+	if (!strcmp(action, "split")) return ActionSplit;
 	return ActionUnknown;
 }
 
@@ -336,6 +337,26 @@ dispatch_action(const char *action, const char (*args)[CFG_MAX_STRLEN], int narg
 		}
 		break;
 	}
+	case ActionSplit:
+		if (!a0) {
+			fprintf(stderr, "monograph: expected "
+			        "'split horizontal|vertical|toggle'\n");
+			break;
+		}
+		if (!strcmp(a0, "h") || !strcmp(a0, "horizontal")) {
+			splitclient(SplitHorizontal);
+		} else if (!strcmp(a0, "v") || !strcmp(a0, "vertical")) {
+			splitclient(SplitVertical);
+		} else if (!strcmp(a0, "t") || !strcmp(a0, "toggle")) {
+			splitclient(SplitToggle);
+		} else if (!strcmp(a0, "n") || !strcmp(a0, "none")) {
+			fprintf(stderr, "monograph: split none is not supported "
+			        "with the dwindle layout\n");
+		} else {
+			fprintf(stderr, "monograph: expected "
+			        "'split horizontal|vertical|toggle'\n");
+		}
+		break;
 	case ActionChvt:
 		if (a0 && !parse_uint_arg(a0, &arg.ui)) {
 			fprintf(stderr, "monograph: invalid VT '%s'\n", a0);

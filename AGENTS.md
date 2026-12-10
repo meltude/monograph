@@ -83,8 +83,10 @@ nix develop -c make check
   includes mode. Server code must keep the `>= 3` resource-version guard.
 - Lua actions added: `resize` (`grow`/`shrink`/`set`, axes, `px`/`ppt`),
   `move` (`left|right|up|down [amount] [px]`, `center`, `workspace <mask>`,
-  `output <dir>`), and `mode`. The example config binds `logo+r` to an active
-  resize mode with `h/j/k/l` and arrow keys.
+  `output <dir>`), `split` (`horizontal`/`vertical`/`toggle`), and `mode`.
+  `split` only reorients the focused tile's dwindle parent; there is no tabbed
+  or stacked layout and `split none` is intentionally unsupported. The example
+  config binds `logo+r` to an active resize mode with `h/j/k/l` and arrow keys.
 - Tests include source directly: `tests/animation.c` includes `../src/main.c`,
   and `tests/parser.c` includes `../src/parser.c`. Keep symbols static or add
   stubs (for example `dispatch_action` in `tests/parser.c`). Static state and

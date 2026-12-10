@@ -383,6 +383,43 @@ static void bug_move_commands(void)
 	fixture_finish(&g);
 }
 
+static void bug_split_command(void)
+{
+	Fixture f;
+	fixture_init(&f);
+	f.m.lt[0] = f.m.lt[1] = &layouts[0];
+	cfg.animations.enabled = false;
+	Client extra = {
+		.mon = &f.m,
+		.tags = 1,
+		.surface.xdg = &f.xdg,
+	};
+	DwindleNode **root = &f.m.dwindle_root[0];
+	dwindle_insert(root, &f.c, NULL, NULL);
+	dwindle_insert(root, &extra, &f.c, NULL);
+	(*root)->box = (struct wlr_box){1920, 100, 1000, 700};
+	dwindle_recalc(*root, 0);
+	assert(!(*root)->split_top);
+
+	char args[CFG_MAX_ARGS][CFG_MAX_STRLEN] = {{0}};
+	strcpy(args[0], "vertical");
+	dispatch_action("split", args, 1);
+	assert((*root)->split_top);
+
+	strcpy(args[0], "toggle");
+	dispatch_action("split", args, 1);
+	assert(!(*root)->split_top);
+
+	strcpy(args[0], "horizontal");
+	dispatch_action("split", args, 1);
+	assert(!(*root)->split_top);
+
+	dwindle_free_tree(*root);
+	*root = NULL;
+	cfg.animations.enabled = true;
+	fixture_finish(&f);
+}
+
 static void bug_human_status(void)
 {
 	Fixture f;
@@ -712,6 +749,7 @@ static void bug_regressions(void)
 	bug_tiled_resize();
 	bug_resize_commands();
 	bug_move_commands();
+	bug_split_command();
 	bug_human_status();
 	bug_hit_testing();
 	bug_pointer_constraints();

@@ -794,6 +794,47 @@ moveclient(int direction, int amount)
 }
 
 
+static void
+splitclient(int kind)
+{
+	Client *c = focustop(selmon);
+	Monitor *m;
+	DwindleNode *root, *leaf, *parent;
+	int gap, top;
+
+	if (!c || c->isfloating || c->isfullscreen || !c->mon)
+		return;
+	m = c->mon;
+	if (m->lt[m->sellt]->arrange != dwindle)
+		return;
+
+	root = m->dwindle_root[current_tag_idx(m)];
+	leaf = root ? dwindle_find_leaf(root, c) : NULL;
+	parent = leaf ? leaf->parent : NULL;
+	if (!parent)
+		return;
+
+	top = parent->split_top;
+	switch (kind) {
+	case SplitHorizontal: top = 0; break;
+	case SplitVertical: top = 1; break;
+	case SplitToggle: top = !top; break;
+	default: return;
+	}
+	parent->split_top = top;
+	parent->split_fixed = 1;
+
+	gap = (m->gaps && cfg.appearance.gaps) ? (int)cfg.appearance.gaps : 0;
+	root->box = (struct wlr_box){
+		m->w.x + gap,
+		m->w.y + gap,
+		MAX(1, m->w.width - 2 * gap),
+		MAX(1, m->w.height - 2 * gap),
+	};
+	dwindle_recalc(root, gap);
+}
+
+
 void
 setfloating(Client *c, int floating)
 {

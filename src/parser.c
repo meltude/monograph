@@ -974,6 +974,7 @@ register_mono_api(lua_State *L)
 	register_mono_action(L, "move_center", "movecenter");
 	register_mono_action(L, "resize", "resize");
 	register_mono_action(L, "move", "move");
+	register_mono_action(L, "split", "split");
 	register_mono_action(L, "mode", "mode");
 	register_mono_action(L, "vt", "chvt");
 	lua_setglobal(L, "mono");

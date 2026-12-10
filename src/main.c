@@ -95,9 +95,11 @@ typedef enum {
 	ActionCanvasPan, ActionTagShift, ActionMoveCenter, ActionView,
 	ActionToggleView, ActionTag, ActionToggleTag, ActionFocusDir,
 	ActionSwapDir, ActionFocusMonitor, ActionSetLayout, ActionTagMonitor,
-	ActionMoveResize, ActionChvt, ActionResize, ActionMode, ActionMove
+	ActionMoveResize, ActionChvt, ActionResize, ActionMode, ActionMove,
+	ActionSplit
 } ActionType;
 enum { LyrBg, LyrBottom, LyrTile, LyrFloat, LyrTop, LyrFS, LyrOverlay, LyrBlock, NUM_LAYERS }; /* scene layers */
+enum { SplitHorizontal, SplitVertical, SplitToggle };
 enum { ResizeUnitPx, ResizeUnitPpt, ResizeUnitDefault };
 #define RESIZE_AXIS_HORIZONTAL (WLR_EDGE_LEFT | WLR_EDGE_RIGHT)
 #define RESIZE_AXIS_VERTICAL   (WLR_EDGE_TOP | WLR_EDGE_BOTTOM)
@@ -509,6 +511,7 @@ static void resize(Client *c, struct wlr_box geo, int interact);
 static void resizeclient(int grow, uint32_t axis, int amount, int unit);
 static void resizeclientset(uint32_t axis, int amount, int unit);
 static void moveclient(int direction, int amount);
+static void splitclient(int kind);
 static void run(char *startup_cmd);
 static void setcursor(struct wl_listener *listener, void *data);
 static void setcursorshape(struct wl_listener *listener, void *data);

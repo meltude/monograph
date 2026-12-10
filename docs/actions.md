@@ -163,6 +163,22 @@ monograph.bind("logo+ctrl+j", monograph.resize("grow", "height", 10, "ppt"))
 
 ## Layout
 
+### `split`
+
+Change the dwindle split orientation of the focused tile's parent. This does
+not enable tabbed or other layouts; the monitor still uses dwindle.
+
+```lua
+monograph.action("split", "horizontal")
+monograph.action("split", "vertical")
+monograph.action("split", "toggle")
+```
+
+- `horizontal` / `h`: put the focused tile and its sibling side by side.
+- `vertical` / `v`: stack them.
+- `toggle` / `t`: flip the current orientation.
+- `none` / `n`: not supported by dwindle (there is no tabbed/flattened split).
+
 ### `togglegaps`
 
 Enable or disable configured gaps on selected monitor.

@@ -100,6 +100,11 @@ monograph.mode_block("resize", function()
 	monograph.bind("Escape", monograph.mode("default"))
 end)
 
+-- Change the focused tile's dwindle split orientation.
+-- monograph.bind("logo+ctrl+v", monograph.split("vertical"))
+-- monograph.bind("logo+ctrl+s", monograph.split("horizontal"))
+-- monograph.bind("logo+ctrl+t", monograph.split("toggle"))
+
 for direction, key in pairs { left = "h", down = "j", up = "k", right = "l" } do
 	monograph.bind("logo+" .. key, monograph.focus(direction))
 	monograph.bind("logo+shift+" .. key, monograph.swap(direction))
