@@ -209,6 +209,8 @@ static void fixture_init(Fixture *f)
 
 static void fixture_finish(Fixture *f)
 {
+	if (ext_workspace_manager)
+		ext_workspace_cleanupmon(&f->m);
 	canvas_clear(&f->c);
 	wl_list_remove(&f->c.commit.link);
 	wlr_scene_node_destroy(&f->c.scene->node);

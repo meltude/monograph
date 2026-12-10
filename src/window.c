@@ -210,6 +210,8 @@ destroynotify(struct wl_listener *listener, void *data)
 			clear_preselect();
 		cursor_mode = CurNormal;
 		grabc = NULL;
+		tile_resize_root = NULL;
+		tile_resize_parent = NULL;
 	}
 	/* The decoration can outlive its toplevel, e.g. when clients are torn
 	 * down at shutdown; its listeners must not point into freed memory */
@@ -552,7 +554,8 @@ resize(Client *c, struct wlr_box geo, int interact)
 	 * which must leave a running animation alone. */
 	if (wlr_box_equal(&target, &c->geom))
 		;
-	else if (!c->placed || interact || canvas_active(c))
+	else if (!c->placed || interact || cursor_mode == CurTileResize
+			|| canvas_active(c))
 		c->geom_start = 0;
 	else if (!wlr_box_equal(&from, &c->geom) && (c->geom_start = anim_start(c->mon))) {
 		c->geom_from = from;

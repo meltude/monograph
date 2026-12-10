@@ -73,24 +73,40 @@ buttonpress(struct wl_listener *listener, void *data)
 		/* If you released any buttons, we exit interactive move/resize mode. */
 		if (!locked && cursor_mode != CurNormal && cursor_mode != CurPressed) {
 			wlr_cursor_set_xcursor(cursor, cursor_mgr, "default");
-			if (cursor_mode == CurCanvasPan) {
+			switch (cursor_mode) {
+			case CurCanvasPan:
 				cursor_mode = CurNormal;
 				pan_release(panmon);
 				panmon = NULL;
 				return;
-			}
-			if (cursor_mode == CurTileDrag) {
+			case CurTileDrag: {
+				Monitor *drop = xytomon(cursor->x, cursor->y);
 				int moved = 0;
-				if (preselect_target && preselect_edge != EDGE_NONE
-						&& preselect_target->mon == grabc->mon)
+
+				if (preselect_target && preselect_edge != EDGE_NONE) {
+					if (preselect_target->mon != grabc->mon) {
+						selmon = preselect_target->mon;
+						setmon(grabc, preselect_target->mon, 0);
+					}
 					moved = dwindle_move_to_edge(grabc, preselect_target,
 							preselect_edge);
+				}
 				if (!moved) {
-					Client *target = tiled_client_at(cursor->x, cursor->y, grabc);
-					if (target && target->mon == grabc->mon)
-						swaptiled(grabc, target);
-					else
+					Client *target = tiled_client_at(cursor->x, cursor->y,
+							grabc);
+					if (target) {
+						if (target->mon != grabc->mon) {
+							selmon = target->mon;
+							setmon(grabc, target->mon, 0);
+						} else {
+							swaptiled(grabc, target);
+						}
+					} else if (drop && drop != grabc->mon) {
+						selmon = drop;
+						setmon(grabc, drop, 0);
+					} else {
 						resize(grabc, tiledrag_orig_geom, 0);
+					}
 				}
 				wlr_scene_node_reparent(&grabc->scene->node, layers[LyrTile]);
 				clear_preselect();
@@ -98,16 +114,29 @@ buttonpress(struct wl_listener *listener, void *data)
 				grabc = NULL;
 				return;
 			}
-			int resizing = cursor_mode == CurResize;
-			cursor_mode = CurNormal;
-			/* A resize stays on its monitor; moving drops the window
-			 * off on the monitor under the cursor. */
-			if (!resizing) {
+			case CurTileResize:
+				cursor_mode = CurNormal;
+				grabc = NULL;
+				tile_resize_root = NULL;
+				tile_resize_parent = NULL;
+				return;
+			case CurMove:
+				cursor_mode = CurNormal;
+				/* Moving drops the window off on the monitor under
+				 * the cursor. */
 				selmon = xytomon(cursor->x, cursor->y);
 				setmon(grabc, selmon, 0);
+				grabc = NULL;
+				return;
+			case CurResize:
+				/* A floating resize stays on its monitor. */
+				cursor_mode = CurNormal;
+				grabc = NULL;
+				return;
+			default:
+				cursor_mode = CurNormal;
+				break;
 			}
-			grabc = NULL;
-			return;
 		}
 		cursor_mode = CurNormal;
 		break;
@@ -691,7 +720,8 @@ motionnotify(uint32_t time, struct wlr_input_device *device, double dx, double d
 	wlr_scene_node_set_position(&drag_icon->node, (int)round(cursor->x), (int)round(cursor->y));
 
 	/* If we are currently grabbing the mouse, handle and return */
-	if (cursor_mode == CurMove) {
+	switch (cursor_mode) {
+	case CurMove:
 		if (canvas_active(grabc)) {
 			grabc->world_x = grabc->mon->m.x + grabc->mon->canvas_x
 					+ ((int)round(cursor->x) - grabcx - grabc->mon->m.x)
@@ -712,7 +742,7 @@ motionnotify(uint32_t time, struct wlr_input_device *device, double dx, double d
 					+ (grabc->geom.y - grabc->mon->m.y) / grabc->mon->zoom;
 		}
 		return;
-	} else if (cursor_mode == CurResize) {
+	case CurResize: {
 		if (canvas_active(grabc)) {
 			canvas_restore(grabc);
 			grabc->world_width = MAX(1.0,
@@ -739,7 +769,38 @@ motionnotify(uint32_t time, struct wlr_input_device *device, double dx, double d
 			grabc->world_height = grabc->geom.height / grabc->mon->zoom;
 		}
 		return;
-	} else if (cursor_mode == CurTileDrag) {
+	}
+	case CurTileResize: {
+		Monitor *m = grabc->mon;
+		float ratio = tile_resize_ratio;
+
+		if (!tile_resize_root || !tile_resize_parent || !m)
+			return;
+		if (tile_resize_parent->split_top) {
+			if (tile_resize_box.height > 0)
+				ratio += tile_resize_sign
+						* (float)((int)round(cursor->y) - tile_resize_y)
+						* 2.0f / tile_resize_box.height;
+		} else {
+			if (tile_resize_box.width > 0)
+				ratio += tile_resize_sign
+						* (float)((int)round(cursor->x) - tile_resize_x)
+						* 2.0f / tile_resize_box.width;
+		}
+		tile_resize_parent->split_ratio = MAX(0.1f, MIN(1.9f, ratio));
+
+		int e = (m->gaps && cfg.appearance.gaps)
+				? (int)cfg.appearance.gaps : 0;
+		tile_resize_root->box = (struct wlr_box){
+			m->w.x + e,
+			m->w.y + e,
+			MAX(1, m->w.width - 2 * e),
+			MAX(1, m->w.height - 2 * e),
+		};
+		dwindle_recalc(tile_resize_root, e);
+		return;
+	}
+	case CurTileDrag: {
 		resize(grabc, (struct wlr_box){
 			.x = (int)round(cursor->x) - grabcx,
 			.y = (int)round(cursor->y) - grabcy,
@@ -751,10 +812,6 @@ motionnotify(uint32_t time, struct wlr_input_device *device, double dx, double d
 		 * covers whatever's under the cursor, so a scene hit-test would
 		 * just find grabc itself and stop. */
 		Client *target = tiled_client_at(cursor->x, cursor->y, grabc);
-		/* Reordering across monitors is handled by the normal move path;
-		 * dwindle only has one tree per monitor. */
-		if (target && target->mon != grabc->mon)
-			target = NULL;
 
 		if (target) {
 			preselect_target = target;
@@ -773,7 +830,8 @@ motionnotify(uint32_t time, struct wlr_input_device *device, double dx, double d
 			wlr_scene_node_set_enabled(&preselect_indicator->node, false);
 		}
 		return;
-	} else if (cursor_mode == CurCanvasPan) {
+	}
+	case CurCanvasPan:
 		/* Pan the monitor the drag started on, even if selmon follows
 		 * the cursor onto another output */
 		panmon->canvas_x = panmon->pan_start_ox
@@ -783,6 +841,8 @@ motionnotify(uint32_t time, struct wlr_input_device *device, double dx, double d
 		pan_track(panmon);
 		canvas_layout(panmon);
 		return;
+	default:
+		break;
 	}
 
 	/* If there's no client surface under the cursor, set the cursor image to a
@@ -841,21 +901,54 @@ moveresize(const Arg *arg)
 		return;
 	}
 
-	if (arg->ui == CurMove && !grabc->isfloating
-			&& grabc->mon->lt[grabc->mon->sellt]->arrange) {
-		cursor_mode = CurTileDrag;
-		tiledrag_orig_geom = grabc->geom;
-		grabcx = TILEDRAG_DETACH_W / 2;
-		grabcy = TILEDRAG_DETACH_H / 2;
-		wlr_scene_node_reparent(&grabc->scene->node, layers[LyrFloat]);
-		resize(grabc, (struct wlr_box){
-			.x = (int)round(cursor->x) - grabcx,
-			.y = (int)round(cursor->y) - grabcy,
-			.width = TILEDRAG_DETACH_W,
-			.height = TILEDRAG_DETACH_H,
-		}, 1);
-		wlr_cursor_set_xcursor(cursor, cursor_mgr, "grabbing");
+	switch (arg->ui) {
+	case CurMove:
+		if (!grabc->isfloating
+				&& grabc->mon->lt[grabc->mon->sellt]->arrange) {
+			cursor_mode = CurTileDrag;
+			tiledrag_orig_geom = grabc->geom;
+			grabcx = TILEDRAG_DETACH_W / 2;
+			grabcy = TILEDRAG_DETACH_H / 2;
+			wlr_scene_node_reparent(&grabc->scene->node, layers[LyrFloat]);
+			resize(grabc, (struct wlr_box){
+				.x = (int)round(cursor->x) - grabcx,
+				.y = (int)round(cursor->y) - grabcy,
+				.width = TILEDRAG_DETACH_W,
+				.height = TILEDRAG_DETACH_H,
+			}, 1);
+			wlr_cursor_set_xcursor(cursor, cursor_mgr, "grabbing");
+			return;
+		}
+		break;
+	case CurResize: {
+		/* Resizing a tiled client adjusts its dwindle split instead
+		 * of floating it. A single-window tree has no split. */
+		if (grabc->isfloating
+				|| grabc->mon->lt[grabc->mon->sellt]->arrange != dwindle)
+			break;
+
+		Monitor *m = grabc->mon;
+		DwindleNode *root = m->dwindle_root[current_tag_idx(m)];
+		DwindleNode *leaf = root ? dwindle_find_leaf(root, grabc) : NULL;
+		DwindleNode *parent = leaf ? leaf->parent : NULL;
+
+		if (!parent)
+			return;
+		tile_resize_root = root;
+		tile_resize_parent = parent;
+		tile_resize_ratio = parent->split_ratio;
+		tile_resize_sign = leaf == parent->children[0] ? 1.0f : -1.0f;
+		tile_resize_box = parent->box;
+		tile_resize_x = (int)round(cursor->x);
+		tile_resize_y = (int)round(cursor->y);
+		parent->split_fixed = 1;
+		cursor_mode = CurTileResize;
+		wlr_cursor_set_xcursor(cursor, cursor_mgr,
+				parent->split_top ? "ns-resize" : "ew-resize");
 		return;
+	}
+	default:
+		break;
 	}
 
 	/* Float the window and tell motionnotify to grab it */

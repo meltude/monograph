@@ -74,24 +74,39 @@ ext_workspace_create(uint32_t tag, Monitor *m)
 
 	wlr_ext_workspace_handle_v1_set_group(ws->handle, m->ext_group);
 	wlr_ext_workspace_handle_v1_set_name(ws->handle, name);
+	uint32_t coord = tag - 1;
+	wlr_ext_workspace_handle_v1_set_coordinates(ws->handle, &coord, 1);
 
 	wl_list_insert(ext_workspaces.prev, &ws->link);
 }
 
 /* monitor integration */
 
+static struct ext_workspace *
+ext_workspace_find(Monitor *m, uint32_t tag)
+{
+	struct ext_workspace *ws;
+
+	wl_list_for_each(ws, &ext_workspaces, link)
+		if (ws->m == m && ws->tag == tag)
+			return ws;
+	return NULL;
+}
+
 static void
 ext_workspace_createmon(Monitor *m)
 {
-	uint32_t i;
+	uint32_t visible;
 
 	m->ext_group = wlr_ext_workspace_group_handle_v1_create(
 			ext_workspace_manager, 0);
 	wlr_ext_workspace_group_handle_v1_output_enter(
 			m->ext_group, m->wlr_output);
 
-	for (i = 1; i <= TAGCOUNT; i++)
-		ext_workspace_create(i, m);
+	visible = m->tagset[m->seltags] & TAGMASK;
+	for (uint32_t tag = 1; tag <= TAGCOUNT; tag++)
+		if (visible & (1u << (tag - 1)))
+			ext_workspace_create(tag, m);
 }
 
 static void
@@ -102,10 +117,12 @@ ext_workspace_cleanupmon(Monitor *m)
 		if (ws->m == m)
 			ext_workspace_destroy(ws);
 
-	wlr_ext_workspace_group_handle_v1_output_leave(
-			m->ext_group, m->wlr_output);
-	wlr_ext_workspace_group_handle_v1_destroy(m->ext_group);
-	m->ext_group = NULL;
+	if (m->ext_group) {
+		wlr_ext_workspace_group_handle_v1_output_leave(
+				m->ext_group, m->wlr_output);
+		wlr_ext_workspace_group_handle_v1_destroy(m->ext_group);
+		m->ext_group = NULL;
+	}
 }
 
 /* status */
@@ -113,14 +130,33 @@ ext_workspace_cleanupmon(Monitor *m)
 static void
 ext_workspace_printstatus(Monitor *m)
 {
-	struct ext_workspace *ws;
+	struct ext_workspace *ws, *tmp;
+	uint32_t visible, shown;
+
+	if (!ext_workspace_manager)
+		return;
+
+	/* Workspaces exist while selected or occupied, and disappear when the
+	 * user leaves an empty one. This gives bars a dynamic workspace list
+	 * without changing the fixed internal tag bitmask. */
+	visible = m->tagset[m->seltags] & TAGMASK;
+	shown = visible | (m->status.occupied & TAGMASK);
+
+	wl_list_for_each_safe(ws, tmp, &ext_workspaces, link) {
+		if (ws->m == m && !(shown & (1u << (ws->tag - 1))))
+			ext_workspace_destroy(ws);
+	}
+	for (uint32_t tag = 1; tag <= TAGCOUNT; tag++) {
+		if (shown & (1u << (tag - 1)) && !ext_workspace_find(m, tag))
+			ext_workspace_create(tag, m);
+	}
 
 	wl_list_for_each(ws, &ext_workspaces, link) {
 		if (ws->m != m)
 			continue;
 
 		int status = get_tag_status(ws->tag, m);
-		int active = !!(m->tagset[m->seltags] & (1 << (ws->tag - 1)) & TAGMASK);
+		int active = !!(visible & (1u << (ws->tag - 1)));
 
 		wlr_ext_workspace_handle_v1_set_urgent(ws->handle, status == 2);
 		wlr_ext_workspace_handle_v1_set_hidden(ws->handle, 0);

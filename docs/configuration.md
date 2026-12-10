@@ -68,6 +68,17 @@ monograph.bind("logo+return", monograph.spawn(terminal))
 
 Input values apply when a device appears and again on every config reload.
 
+## Workspaces and Drag/Drop
+
+Tags are still addressed as bitmasks (`1 << (n - 1)`), but workspaces are exposed
+dynamically to `ext-workspace` clients: a workspace appears while it is selected or
+contains clients, and disappears when it is empty and no longer selected.
+
+Moving a tiled client with the move binding starts a tile drag. Dropping over another
+tile swaps or inserts at the selected edge; dropping over another monitor moves the
+client there and tiles it. Resizing a tiled client adjusts the dwindle split instead of
+floating it.
+
 ## Animations
 
 ```lua

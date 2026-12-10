@@ -194,6 +194,51 @@ static void bug_dwindle_depth(void)
 	cfg.animations.enabled = true;
 }
 
+static void bug_tiled_resize(void)
+{
+	Fixture f;
+	fixture_init(&f);
+	f.m.lt[0] = f.m.lt[1] = &layouts[0];
+	cfg.animations.enabled = false;
+
+	Client extra = {
+		.mon = &f.m,
+		.tags = 1,
+		.surface.xdg = &f.xdg,
+	};
+	f.c.scene->node.data = &f.c;
+	f.c.scene_surface->node.data = &f.c;
+	DwindleNode **root = &f.m.dwindle_root[0];
+	dwindle_insert(root, &f.c, NULL, NULL);
+	dwindle_insert(root, &extra, &f.c, NULL);
+	(*root)->box = (struct wlr_box){0, 0, 1000, 700};
+	dwindle_recalc(*root, 0);
+
+	cursor->x = f.c.geom.x + 50;
+	cursor->y = f.c.geom.y + 50;
+	cursor_mode = CurNormal;
+	moveresize(&(Arg){.ui = CurResize});
+
+	/* Resizing a tiled client changes the split, never floats the client. */
+	assert(!f.c.isfloating);
+	assert(cursor_mode == CurTileResize);
+	assert(tile_resize_root == *root);
+	assert(tile_resize_parent == *root);
+	float before = tile_resize_parent->split_ratio;
+	cursor->x += 500;
+	motionnotify(0, NULL, 0, 0, 0, 0);
+	assert(tile_resize_parent->split_ratio > before);
+
+	cursor_mode = CurNormal;
+	grabc = NULL;
+	tile_resize_root = NULL;
+	tile_resize_parent = NULL;
+	dwindle_free_tree(*root);
+	*root = NULL;
+	cfg.animations.enabled = true;
+	fixture_finish(&f);
+}
+
 static void bug_hit_testing(void)
 {
 	/* A scene rectangle without an owner must safely reach the root. */
@@ -294,6 +339,8 @@ static void bug_workspace_ids(void)
 	ext_workspace_destroy(first);
 	wlr_ext_workspace_group_handle_v1_destroy(g.m.ext_group);
 	wlr_ext_workspace_group_handle_v1_destroy(f.m.ext_group);
+	g.m.ext_group = NULL;
+	f.m.ext_group = NULL;
 	fixture_finish(&g);
 	fixture_finish(&f);
 }
@@ -416,6 +463,48 @@ static void bug_ipc(void)
 	fixture_finish(&f);
 }
 
+static void bug_dynamic_workspaces(void)
+{
+	Fixture f;
+	fixture_init(&f);
+	f.output.name = "DYN-1";
+	if (!ext_workspace_manager)
+		ext_workspace_manager = wlr_ext_workspace_manager_v1_create(dpy, 1);
+	f.m.ext_group = wlr_ext_workspace_group_handle_v1_create(
+			ext_workspace_manager, 0);
+	f.m.tagset[0] = f.m.tagset[1] = 1;
+
+	/* The selected workspace exists even when empty. */
+	f.c.tags = 1;
+	status_collect(&f.m, &f.m.status);
+	ext_workspace_printstatus(&f.m);
+	assert(ext_workspace_find(&f.m, 1) && !ext_workspace_find(&f.m, 2));
+
+	/* Leaving an empty workspace removes it. */
+	f.m.tagset[0] = 2;
+	f.c.tags = 2;
+	status_collect(&f.m, &f.m.status);
+	ext_workspace_printstatus(&f.m);
+	assert(!ext_workspace_find(&f.m, 1) && ext_workspace_find(&f.m, 2));
+
+	/* A hidden but occupied workspace stays advertised. */
+	f.c.tags = 1u << 2;
+	status_collect(&f.m, &f.m.status);
+	ext_workspace_printstatus(&f.m);
+	assert(ext_workspace_find(&f.m, 2) && ext_workspace_find(&f.m, 3));
+	assert(!ext_workspace_find(&f.m, 4));
+
+	/* Removing the last client destroys the hidden workspace again. */
+	f.c.tags = 0;
+	status_collect(&f.m, &f.m.status);
+	ext_workspace_printstatus(&f.m);
+	assert(ext_workspace_find(&f.m, 2) && !ext_workspace_find(&f.m, 3));
+
+	ext_workspace_cleanupmon(&f.m);
+	assert(wl_list_empty(&ext_workspaces));
+	fixture_finish(&f);
+}
+
 static void bug_regressions(void)
 {
 	int saved_stdout = dup(STDOUT_FILENO);
@@ -427,12 +516,14 @@ static void bug_regressions(void)
 	bug_fullscreen_monitor_move();
 	bug_actions_and_status();
 	bug_dwindle_depth();
+	bug_tiled_resize();
 	bug_hit_testing();
 	bug_pointer_constraints();
 	bug_output_test();
 	bug_workspace_ids();
 	performance_regressions();
 	bug_ipc();
+	bug_dynamic_workspaces();
 	fflush(stdout);
 	assert(dup2(saved_stdout, STDOUT_FILENO) >= 0);
 	close(saved_stdout);

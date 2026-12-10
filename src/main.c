@@ -86,7 +86,7 @@
 #define LISTEN_STATIC(E, H)     do { struct wl_listener *_l = ecalloc(1, sizeof(*_l)); _l->notify = (H); wl_signal_add((E), _l); } while (0)
 
 /* enums */
-enum { CurNormal, CurPressed, CurMove, CurResize, CurTileDrag, CurCanvasPan };
+enum { CurNormal, CurPressed, CurMove, CurResize, CurTileResize, CurTileDrag, CurCanvasPan };
 enum { XDGShell, LayerShell, X11 }; /* client types */
 typedef enum {
 	ActionUnknown,
@@ -592,6 +592,12 @@ static Client *grabc;
 static int grabcx, grabcy; /* move offset or resize start cursor position */
 static uint32_t resize_edges; /* WLR_EDGE_* being dragged in a floating resize */
 static struct wlr_box resize_orig; /* geometry at the start of a resize */
+static DwindleNode *tile_resize_root; /* tree being adjusted by CurTileResize */
+static DwindleNode *tile_resize_parent; /* split node whose ratio changes */
+static float tile_resize_ratio; /* ratio when the drag started */
+static float tile_resize_sign; /* grow the child under the cursor */
+static struct wlr_box tile_resize_box; /* parent box when the drag started */
+static int tile_resize_x, tile_resize_y; /* cursor at drag start */
 static Monitor *panmon; /* monitor whose canvas a CurCanvasPan drag moves */
 
 /* Tile-drag preselect recomputes every motion event while cursor_mode ==
