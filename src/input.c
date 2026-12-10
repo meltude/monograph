@@ -80,19 +80,20 @@ buttonpress(struct wl_listener *listener, void *data)
 				return;
 			}
 			if (cursor_mode == CurTileDrag) {
-				if (preselect_target && preselect_edge != EDGE_NONE) {
-					dwindle_move_to_edge(grabc, preselect_target, preselect_edge);
-				} else {
+				int moved = 0;
+				if (preselect_target && preselect_edge != EDGE_NONE
+						&& preselect_target->mon == grabc->mon)
+					moved = dwindle_move_to_edge(grabc, preselect_target,
+							preselect_edge);
+				if (!moved) {
 					Client *target = tiled_client_at(cursor->x, cursor->y, grabc);
-					if (target)
+					if (target && target->mon == grabc->mon)
 						swaptiled(grabc, target);
 					else
 						resize(grabc, tiledrag_orig_geom, 0);
 				}
 				wlr_scene_node_reparent(&grabc->scene->node, layers[LyrTile]);
-				preselect_target = NULL;
-				preselect_edge = EDGE_NONE;
-				wlr_scene_node_set_enabled(&preselect_indicator->node, false);
+				clear_preselect();
 				cursor_mode = CurNormal;
 				grabc = NULL;
 				return;
@@ -133,6 +134,7 @@ createkeyboardgroup(void)
 
 	group->wlr_group = wlr_keyboard_group_create();
 	group->wlr_group->data = group;
+	wl_list_insert(&keyboard_groups, &group->link);
 
 	/* Prepare an XKB keymap and assign it to the keyboard group. */
 	if (!(keymap = config_compile_keyboard_keymap(&cfg.input)))
@@ -608,6 +610,10 @@ motionnotify(uint32_t time, struct wlr_input_device *device, double dx, double d
 		 * covers whatever's under the cursor, so a scene hit-test would
 		 * just find grabc itself and stop. */
 		Client *target = tiled_client_at(cursor->x, cursor->y, grabc);
+		/* Reordering across monitors is handled by the normal move path;
+		 * dwindle only has one tree per monitor. */
+		if (target && target->mon != grabc->mon)
+			target = NULL;
 
 		if (target) {
 			preselect_target = target;
@@ -882,6 +888,7 @@ destroykeyboardgroup(struct wl_listener *listener, void *data)
 {
 	KeyboardGroup *group = wl_container_of(listener, group, destroy);
 	wl_event_source_remove(group->key_repeat_source);
+	wl_list_remove(&group->link);
 	wl_list_remove(&group->key.link);
 	wl_list_remove(&group->modifiers.link);
 	wl_list_remove(&group->destroy.link);

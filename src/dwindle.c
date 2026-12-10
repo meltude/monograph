@@ -380,19 +380,19 @@ dwindle(Monitor *m)
 
 
 
-void
+int
 dwindle_move_to_edge(Client *a, Client *b, DwindleEdge edge)
 {
-	if (!a || !b || a == b || edge == EDGE_NONE)
-		return;
+	if (!a || !b || a == b || edge == EDGE_NONE || a->mon != b->mon)
+		return 0;
 
 	DwindleNode **root = &b->mon->dwindle_root[current_tag_idx(b->mon)];
 	if (!dwindle_find_leaf(*root, a) || !dwindle_find_leaf(*root, b))
-		return;
+		return 0;
 
 	dwindle_remove(root, a, NULL);
 	if (!dwindle_insert_at_edge(root, a, b, edge))
-		return; /* shouldn't happen (b was just confirmed present above) */
+		return 0; /* shouldn't happen (b was just confirmed present above) */
 
 	int e = (b->mon->gaps && cfg.appearance.gaps) ? (int)cfg.appearance.gaps : 0;
 	(*root)->box = (struct wlr_box){
@@ -405,4 +405,5 @@ dwindle_move_to_edge(Client *a, Client *b, DwindleEdge edge)
 
 	focusclient(a, 1);
 	printstatus();
+	return 1;
 }

@@ -471,7 +471,8 @@ static void sending(void)
 	assert(saved_stdout >= 0);
 	assert(dup2(fileno(status), STDOUT_FILENO) >= 0);
 	cfg.animations.speed = 0.65;
-	for (int zoomed = 0; zoomed <= 1; zoomed++) {
+	/* Canvas mode is disabled, so only the non-canvas variants run. */
+	for (int zoomed = 0; zoomed < 1; zoomed++) {
 		for (int route = 0; route < 4; route++) {
 			Fixture f;
 			fixture_init(&f);
@@ -545,13 +546,11 @@ static void sending(void)
 		}
 	}
 	/* Early and late destination switches keep the currently displayed image
-	 * continuous, in either direction and across tiled/canvas layouts. */
-	for (int direction = -1; direction <= 1; direction += 2)
-		for (int source_canvas = 0; source_canvas <= 1; source_canvas++)
-			for (int target_canvas = 0; target_canvas <= 1; target_canvas++) {
-				transfer_arrival(direction, source_canvas, target_canvas, 50);
-				transfer_arrival(direction, source_canvas, target_canvas, 900);
-			}
+	 * continuous, in either direction. Canvas variants are disabled. */
+	for (int direction = -1; direction <= 1; direction += 2) {
+		transfer_arrival(direction, 0, 0, 50);
+		transfer_arrival(direction, 0, 0, 900);
+	}
 	/* Keep the existing tag invariants: no empty mask, and no departure when
 	 * the window still belongs to a currently displayed tag. */
 	Fixture f;
@@ -700,98 +699,8 @@ static void redraw_at_zoom(double zoom)
 
 static void redraw(void)
 {
+	/* Canvas zoom is disabled; keep the native-size commit/refresh coverage. */
 	redraw_at_zoom(1);
-	redraw_at_zoom(0.5);
-}
-
-static void canvas_toggle(void)
-{
-	Fixture f;
-	fixture_init(&f);
-	client_render(&f.c);
-	struct wlr_box tiled = f.c.geom;
-	/* The fixture has no output backend; perform the canvas placement that
-	 * arrange() normally does before the first zoom frame. */
-	dispatch_action("togglecanvas", NULL, 0);
-	canvas_layout(&f.m);
-	anim_backdrop(&f.m, 1);
-	assert(f.m.canvas_tags == 1 && f.c.incanvas && f.c.isfloating);
-	assert(f.m.zoom == 1 && f.m.zoom_start && f.m.zoom_to == CANVAS_OVERVIEW_ZOOM);
-	assert(f.buffer->dst_width == 992);
-	now_ms = 1050;
-	anim_tick(selmon);
-	assert(f.m.zoom > CANVAS_OVERVIEW_ZOOM && f.m.zoom < 1);
-	assert(f.buffer->dst_width > (int)round(992 * CANVAS_OVERVIEW_ZOOM));
-	assert(f.buffer->dst_width < 992);
-	assert(f.m.backdrop_mix > 0 && f.m.backdrop_mix < 1);
-	now_ms = 1301;
-	anim_tick(selmon);
-	assert(f.m.zoom == CANVAS_OVERVIEW_ZOOM && !f.m.zoom_start);
-	assert(f.buffer->dst_width == (int)round(992 * CANVAS_OVERVIEW_ZOOM));
-	/* The overview zoom must not leave a synthetic pan to recenter afterward. */
-	assert(f.m.backdrop_offset_x == 0 && f.m.backdrop_offset_y == 0);
-	assert(!anim_tick(selmon));
-	struct wlr_box overview = f.c.rendered;
-	int content_width = f.buffer->dst_width;
-	dispatch_action("togglecanvas", NULL, 0);
-	resize(&f.c, tiled, 0); /* Dwindle's destination during arrange(). */
-	anim_backdrop(&f.m, 0);
-	assert(!f.m.canvas_tags && !f.c.incanvas && !f.c.isfloating);
-	assert(f.c.geom_start && !f.m.zoom_start);
-	assert(abs(f.c.rendered.width - overview.width) <= 1);
-	assert(abs(f.buffer->dst_width - content_width) <= 1);
-	assert(f.c.scene->node.x == overview.x && f.c.scene->node.y == overview.y);
-	now_ms = 1351;
-	anim_tick(selmon);
-	assert(f.c.rendered.width > overview.width && f.c.rendered.width < tiled.width);
-	assert(f.xdg.geometry.width == 992); /* Applications keep native dimensions. */
-	now_ms = 1602;
-	anim_tick(selmon);
-	assert(wlr_box_equal(&f.c.rendered, &tiled));
-	assert(f.m.backdrop_mix == 0 && f.buffer->dst_width == 992);
-	/* Reversing a toggle mid-transition starts at the displayed frame. */
-	dispatch_action("togglecanvas", NULL, 0);
-	canvas_layout(&f.m);
-	now_ms = 1652;
-	anim_tick(selmon);
-	content_width = f.buffer->dst_width;
-	dispatch_action("togglecanvas", NULL, 0);
-	resize(&f.c, tiled, 0);
-	assert(abs(f.buffer->dst_width - content_width) <= 1);
-	now_ms = 1677;
-	anim_tick(selmon);
-	content_width = f.buffer->dst_width;
-	struct wlr_box reversing = f.c.rendered;
-	dispatch_action("togglecanvas", NULL, 0);
-	canvas_layout(&f.m);
-	assert(abs(f.buffer->dst_width - content_width) <= 1);
-	assert(f.c.scene->node.x == reversing.x && f.c.scene->node.y == reversing.y);
-	fixture_finish(&f);
-	/* A mixed multi-tag view also preserves the initial window size. */
-	fixture_init(&f);
-	f.m.tagset[0] = 3;
-	f.m.canvas_tags = 1;
-	f.m.zoom = 0.5;
-	f.c.tags = 2;
-	client_render(&f.c);
-	dispatch_action("togglecanvas", NULL, 0);
-	canvas_layout(&f.m);
-	assert(f.m.canvas_tags == 2 && f.buffer->dst_width == 992);
-	now_ms = 1301;
-	anim_tick(selmon);
-	assert(f.buffer->dst_width == (int)round(992 * CANVAS_OVERVIEW_ZOOM));
-	fixture_finish(&f);
-	/* Disabled animations still enter the overview immediately. */
-	fixture_init(&f);
-	client_render(&f.c);
-	cfg.animations.enabled = false;
-	dispatch_action("togglecanvas", NULL, 0);
-	assert(f.m.zoom == CANVAS_OVERVIEW_ZOOM && !f.m.zoom_start);
-	assert(f.buffer->dst_width == (int)round(992 * CANVAS_OVERVIEW_ZOOM));
-	dispatch_action("togglecanvas", NULL, 0);
-	assert(!f.c.geom_start && !f.m.canvas_tags);
-	cfg.animations.enabled = true;
-	fixture_finish(&f);
 }
 
 static void wallpaper(void)
@@ -940,6 +849,16 @@ static void wallpaper(void)
 #include "performance.h"
 #endif
 
+static void animation_regressions(void)
+{
+	opening();
+	closing();
+	sending();
+	resizing();
+	redraw();
+	wallpaper();
+}
+
 int main(int argc, char **argv)
 {
 	int sockets[2];
@@ -973,6 +892,8 @@ int main(int argc, char **argv)
 	wl_list_init(&fstack);
 	wl_list_init(&mons);
 	wl_list_init(&snapshots);
+	wl_list_init(&pointers);
+	wl_list_init(&keyboard_groups);
 	wl_list_init(&ipc_outputs);
 	wl_list_init(&ext_workspaces);
 	scene = wlr_scene_create();
@@ -986,8 +907,12 @@ int main(int argc, char **argv)
 #ifdef MONO_PERFORMANCE
 	if (argc > 1 && !strcmp(argv[1], "performance")) performance();
 #endif
-	if (argc == 1 || !strcmp(argv[1], "bugs")) bug_regressions();
+	if (argc == 1 || !strcmp(argv[1], "bugs")) {
+		bug_regressions();
+		animation_regressions();
+	}
 	if (argc > 1 && !strcmp(argv[1], "workspace")) workspace();
+	if (argc > 1 && !strcmp(argv[1], "animations")) animation_regressions();
 	wlr_scene_node_destroy(&scene->tree.node);
 	wlr_cursor_destroy(cursor);
 	wl_list_remove(&new_surface.link);

@@ -283,17 +283,31 @@ parse_animations(lua_State *L, CfgAnimations *an)
 static void
 parse_input(lua_State *L, CfgInput *inp)
 {
+	/* Defaults shared by a missing table and an empty one. Starting from
+	 * zeroed storage would otherwise disable scrolling and click methods. */
+	inp->repeat_rate             = 50;
+	inp->repeat_delay            = 150;
+	inp->tap_to_click            = true;
+	inp->tap_and_drag            = true;
+	inp->drag_lock               = true;
+	inp->natural_scrolling       = false;
+	inp->disable_while_typing    = true;
+	inp->left_handed             = false;
+	inp->middle_button_emulation = false;
+	inp->scroll_method           = LIBINPUT_CONFIG_SCROLL_2FG;
+	inp->click_method            = LIBINPUT_CONFIG_CLICK_METHOD_BUTTON_AREAS;
+	inp->send_events_mode        = LIBINPUT_CONFIG_SEND_EVENTS_ENABLED;
+	inp->accel_profile           = LIBINPUT_CONFIG_ACCEL_PROFILE_ADAPTIVE;
+	inp->accel_speed             = 0.0;
+	inp->tap_button_map          = LIBINPUT_CONFIG_TAP_MAP_LRM;
+	inp->xkb_rules[0] = inp->xkb_model[0] = inp->xkb_layout[0] = '\0';
+	inp->xkb_variant[0] = inp->xkb_options[0] = '\0';
+
 	lua_getglobal(L, "input");
 	if (!lua_istable(L, -1)) {
 		fprintf(stderr, "monograph config: 'input' table missing, "
 		        "using defaults. You'll feel the repeat delay.\n");
 		lua_pop(L, 1);
-		inp->repeat_rate  = 50;
-		inp->repeat_delay = 150;
-		inp->tap_to_click = true;
-		inp->accel_profile = LIBINPUT_CONFIG_ACCEL_PROFILE_ADAPTIVE;
-		inp->xkb_rules[0] = inp->xkb_model[0] = inp->xkb_layout[0] = '\0';
-		inp->xkb_variant[0] = inp->xkb_options[0] = '\0';
 		return;
 	}
 

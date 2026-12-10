@@ -1,6 +1,10 @@
 /* Correctness regressions using the animation suite's CPU scene fixture. */
 #include "../tools/monoctl/include/dwl-ipc-unstable-v2-protocol.h"
 
+/* A valid second layout for the layout-toggle test. It has no arrange
+ * function, so arrange() leaves client geometry alone. */
+static const Layout alternate_layout = { "[F]", NULL };
+
 static void bug_window_state(void)
 {
 	Fixture f, g;
@@ -128,11 +132,11 @@ static void bug_actions_and_status(void)
 
 	/* No argument toggles the two remembered layouts. */
 	f.m.lt[0] = &layouts[0];
-	f.m.lt[1] = &layouts[1];
+	f.m.lt[1] = &alternate_layout;
 	f.m.sellt = 0;
 	f.c.isfloating = 1;
 	dispatch_action("setlayout", NULL, 0);
-	assert(f.m.lt[f.m.sellt] == &layouts[1]);
+	assert(f.m.lt[f.m.sellt] == &alternate_layout);
 	dispatch_action("setlayout", NULL, 0);
 	assert(f.m.lt[f.m.sellt] == &layouts[0]);
 	fixture_finish(&f);

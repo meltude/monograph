@@ -223,6 +223,7 @@ typedef struct {
 	uint32_t mods; /* invalid if nsyms == 0 */
 	struct wl_event_source *key_repeat_source;
 
+	struct wl_list link; /* keyboard_groups */
 	struct wl_listener modifiers;
 	struct wl_listener key;
 	struct wl_listener destroy;
@@ -466,7 +467,7 @@ static void focusmon(const Arg *arg);
 static void focusdir(const Arg *arg);
 static void swapdir(const Arg *arg);
 static void swaptiled(Client *a, Client *b);
-static void dwindle_move_to_edge(Client *a, Client *b, DwindleEdge edge);
+static int dwindle_move_to_edge(Client *a, Client *b, DwindleEdge edge);
 static Client *focustop(Monitor *m);
 static void fullscreennotify(struct wl_listener *listener, void *data);
 static void gpureset(struct wl_listener *listener, void *data);
@@ -607,6 +608,7 @@ static struct wlr_output_layout *output_layout;
 static struct wlr_box sgeom;
 static struct wl_list mons;
 static struct wl_list pointers; /* Pointer.link */
+static struct wl_list keyboard_groups; /* KeyboardGroup.link */
 static Monitor *selmon;
 
 /* global event handlers */
@@ -661,6 +663,7 @@ static void status_flush(void *data);
 static Config cfg;
 static struct wl_event_source *cfg_watch_src;
 static const char *custom_cfg_path;
+static int debug_logging; /* -d: keep debug logging across config reloads */
 
 #include "config.h"
 
@@ -846,8 +849,12 @@ run(char *startup_cmd)
 	config_autostart_run(cfg.autostart, cfg.nautostart);
 
 	/* At this point the outputs are initialized, choose initial selmon based on
-	 * cursor position, and set default cursor image */
-	selmon = xytomon(cursor->x, cursor->y);
+	 * cursor position, and set default cursor image. Keep the monitor
+	 * updatemons() already selected when the cursor starts outside the
+	 * layout (e.g. an output placed at a non-zero monitor-rule position). */
+	Monitor *cursor_mon = xytomon(cursor->x, cursor->y);
+	if (cursor_mon)
+		selmon = cursor_mon;
 
 	wlr_cursor_warp_closest(cursor, NULL, cursor->x, cursor->y);
 	wlr_cursor_set_xcursor(cursor, cursor_mgr, "default");
@@ -886,15 +893,29 @@ on_config_reload(Config *newcfg, void *ud)
 	config_finish(&cfg);
 	cfg = *newcfg;
 	memset(newcfg, 0, sizeof(*newcfg));
+	if (debug_logging)
+		cfg.log_level = WLR_DEBUG;
 	wlr_log_init(cfg.log_level, NULL);
 
-	/* Input */
-	wlr_keyboard_set_repeat_info(&kb_group->wlr_group->keyboard,
-			cfg.input.repeat_rate, cfg.input.repeat_delay);
-	struct wlr_keyboard *keyboard = &kb_group->wlr_group->keyboard;
+	/* Input. Every keyboard group (including virtual keyboards) must get
+	 * the new keymap, and held-key repeat state points into the old keymap. */
 	struct xkb_keymap *keymap = config_compile_keyboard_keymap(&cfg.input);
+	KeyboardGroup *group;
+	wl_list_for_each(group, &keyboard_groups, link) {
+		struct wlr_keyboard *keyboard = &group->wlr_group->keyboard;
+
+		group->nsyms = 0;
+		group->keysyms = NULL;
+		if (group->key_repeat_source)
+			wl_event_source_timer_update(group->key_repeat_source, 0);
+		wlr_keyboard_set_repeat_info(keyboard,
+				cfg.input.repeat_rate, cfg.input.repeat_delay);
+		if (keymap)
+			wlr_keyboard_set_keymap(keyboard, keymap);
+	}
 	if (keymap) {
-		wlr_keyboard_set_keymap(keyboard, keymap);
+		struct wlr_keyboard *keyboard = &kb_group->wlr_group->keyboard;
+
 		wlr_seat_set_keyboard(seat, keyboard);
 		wlr_seat_keyboard_notify_modifiers(seat, &keyboard->modifiers);
 		xkb_keymap_unref(keymap);
@@ -974,7 +995,7 @@ setup(void)
 	{
 		char cfgpath[1024];
 		const char *path;
-		int debug_override = (cfg.log_level == WLR_DEBUG); /* set by -d flag in main() */
+		int debug_override = debug_logging; /* set by -d flag in main() */
 		if (custom_cfg_path)
 			path = custom_cfg_path;
 		else {
@@ -1104,6 +1125,7 @@ setup(void)
 	wl_list_init(&mons);
 	wl_list_init(&snapshots);
 	wl_list_init(&pointers);
+	wl_list_init(&keyboard_groups);
 	wl_signal_add(&backend->events.new_output, &new_output);
 
 	/* Set up our client lists, the xdg-shell and the layer-shell. The xdg-shell is a
@@ -1253,6 +1275,7 @@ main(int argc, char *argv[])
 			startup_cmd = optarg;
 			break;
 		case 'd':
+			debug_logging = 1;
 			cfg.log_level = WLR_DEBUG; /* override before setup() */
 			break;
 		case 'v':

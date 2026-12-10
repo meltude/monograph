@@ -2,6 +2,7 @@
 
 /* Client/window lifecycle, focus, tags, fullscreen and tiling entrypoint. */
 
+static void clear_preselect(void);
 
 /* function implementations */
 void
@@ -202,6 +203,14 @@ destroynotify(struct wl_listener *listener, void *data)
 		wl_list_remove(&c->unmap.link);
 		wl_list_remove(&c->maximize.link);
 	}
+	if (c == preselect_target)
+		clear_preselect();
+	if (c == grabc) {
+		if (cursor_mode == CurTileDrag)
+			clear_preselect();
+		cursor_mode = CurNormal;
+		grabc = NULL;
+	}
 	/* The decoration can outlive its toplevel, e.g. when clients are torn
 	 * down at shutdown; its listeners must not point into freed memory */
 	if (c->decoration)
@@ -265,7 +274,11 @@ focusclient(Client *c, int lift)
 		/* Don't deactivate old client if the new one wants focus, as this causes issues with winecfg
 		 * and probably other clients */
 		} else if (old_c && !client_is_unmanaged(old_c) && (!c || !client_wants_focus(c))) {
-			client_set_border_color(old_c, cfg.appearance.inner_border_color, cfg.appearance.outer_border_color);
+			client_set_border_color(old_c,
+					old_c->isurgent ? cfg.appearance.inner_urgent_color
+							: cfg.appearance.inner_border_color,
+					old_c->isurgent ? cfg.appearance.outer_urgent_color
+							: cfg.appearance.outer_border_color);
 
 			client_activate_surface(old, 0);
 		}
@@ -840,6 +853,18 @@ toggleview(const Arg *arg)
 }
 
 
+/* The tile-drag target is a raw Client pointer; it must not survive the
+ * target's unmap/destroy, and the indicator must disappear with it. */
+static void
+clear_preselect(void)
+{
+	preselect_target = NULL;
+	preselect_edge = EDGE_NONE;
+	if (preselect_indicator)
+		wlr_scene_node_set_enabled(&preselect_indicator->node, false);
+}
+
+
 void
 unmapnotify(struct wl_listener *listener, void *data)
 {
@@ -849,12 +874,11 @@ unmapnotify(struct wl_listener *listener, void *data)
 
 	if (!client_is_unmanaged(c))
 		anim_close(c);
+	if (c == preselect_target)
+		clear_preselect();
 	if (c == grabc) {
-		if (cursor_mode == CurTileDrag) {
-			preselect_target = NULL;
-			preselect_edge = EDGE_NONE;
-			wlr_scene_node_set_enabled(&preselect_indicator->node, false);
-		}
+		if (cursor_mode == CurTileDrag)
+			clear_preselect();
 		cursor_mode = CurNormal;
 		grabc = NULL;
 	}
@@ -900,8 +924,9 @@ urgent(struct wl_listener *listener, void *data)
 	c->isurgent = 1;
 	printstatus();
 
-	if (client_surface(c)->mapped)
-		client_set_border_color(c, cfg.appearance.inner_urgent_color, cfg.appearance.outer_urgent_color);
+	if (!client_is_unmanaged(c) && client_surface(c) && client_surface(c)->mapped)
+		client_set_border_color(c, cfg.appearance.inner_urgent_color,
+				cfg.appearance.outer_urgent_color);
 }
 
 

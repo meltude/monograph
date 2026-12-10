@@ -62,6 +62,34 @@ static void binding_regression(void)
 	unlink(path);
 }
 
+static void input_defaults_regression(void)
+{
+	char path[] = "/tmp/mono-input-defaults-XXXXXX";
+	int fd = mkstemp(path);
+	assert(fd >= 0);
+	FILE *file = fdopen(fd, "w");
+	assert(file);
+	fputs("appearance = {}\n", file);
+	fclose(file);
+
+	Config config = {0};
+	assert(!config_load(path, &config));
+	/* A missing input table must get the same defaults as an empty one. */
+	assert(config.input.tap_to_click);
+	assert(config.input.tap_and_drag);
+	assert(config.input.drag_lock);
+	assert(config.input.disable_while_typing);
+	assert(config.input.scroll_method == LIBINPUT_CONFIG_SCROLL_2FG);
+	assert(config.input.click_method == LIBINPUT_CONFIG_CLICK_METHOD_BUTTON_AREAS);
+	assert(config.input.send_events_mode == LIBINPUT_CONFIG_SEND_EVENTS_ENABLED);
+	assert(config.input.accel_profile == LIBINPUT_CONFIG_ACCEL_PROFILE_ADAPTIVE);
+	assert(config.input.tap_button_map == LIBINPUT_CONFIG_TAP_MAP_LRM);
+	config_finish(&config);
+	lua_close(g_L);
+	g_L = NULL;
+	unlink(path);
+}
+
 static void write_config(const char *path, unsigned gaps)
 {
 	FILE *f = fopen(path, "w");
@@ -198,6 +226,7 @@ static void autostart_regression(void)
 int main(void)
 {
 	binding_regression();
+	input_defaults_regression();
 	watch_regression();
 	autostart_regression();
 	puts("parser regressions passed");

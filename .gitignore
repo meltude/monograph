@@ -1,7 +1,5 @@
-# Planning
 /plans/
 
-# Build output
 /build/
 /tools/monoctl/build/
 *.o
@@ -12,5 +10,7 @@
 /tools/monoctl/include/*-protocol.c
 /tools/monoctl/include/*-protocol.h
 
-# Generated runtime files
 *.log
+
+target/
+target

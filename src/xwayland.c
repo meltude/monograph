@@ -110,8 +110,14 @@ sethints(struct wl_listener *listener, void *data)
 	c->isurgent = xcb_icccm_wm_hints_get_urgency(c->surface.xwayland->hints);
 	printstatus();
 
-	if (c->isurgent && surface && surface->mapped)
-		client_set_border_color(c, cfg.appearance.inner_urgent_color, cfg.appearance.outer_urgent_color);
+	if (client_is_unmanaged(c) || !surface || !surface->mapped)
+		return;
+	if (c->isurgent)
+		client_set_border_color(c, cfg.appearance.inner_urgent_color,
+				cfg.appearance.outer_urgent_color);
+	else
+		client_set_border_color(c, cfg.appearance.inner_border_color,
+				cfg.appearance.outer_border_color);
 }
 
 
