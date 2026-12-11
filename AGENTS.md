@@ -26,15 +26,16 @@ nix develop -c make check
 - `test-monoctl` covers request construction plus JSON and text mode output.
 - `make check-headless` needs Python 3 plus a working scenefx renderer.
 - `make performance` runs the wrapped-calloc performance harness.
-- XWayland is compiled in via `XWAYLAND`/`XLIBS` in `config.mk`. Comment both
-  out to build without it.
-- `config.mk` pins `scenefx-0.5` and `wlroots-0.20`; the compositor is GL-only
+- XWayland is compiled in via `XWAYLAND`/`XLIBS` in `Makefile` (the old
+  `config.mk` was inlined). Comment both out to build without it.
+- `Makefile` pins `scenefx-0.5` and `wlroots-0.20`; the compositor is GL-only
   through scenefx (no pixman renderer path).
 
 ## Code layout gotchas
 
 - `src/main.c` is one translation unit. It `#include`s the implementation
-  headers `include/mono/{client,ipc,ext,animation}.h` and the domain units
+  headers `include/mono/{client,ipc,ext,animation,actions,xwayland}.h` and the
+  domain units
   `src/{dwindle,canvas,window,output,input,status,actions,xwayland}.c`.
   Those `.c` files are included, not compiled separately; the Makefile only
   compiles `main.c`, `util.c`, `parser.c`, `workspace.c`, and generated
@@ -44,6 +45,15 @@ nix develop -c make check
   keyboard/pointer/seat/cursor/drag, `dwindle.c` tile tree, `canvas.c`
   canvas transforms, `actions.c` action dispatch, `status.c` bar/IPC status,
   `xwayland.c` X11 integration.
+- XWayland (`xwayland.c`): `_NET_WM_WINDOW_TYPE` atoms are interned once by
+  `xwaylandready()` and matched with `mono_xwayland_atom_is()`; the atom table
+  lives in `include/mono/xwayland.h`. Do not go back to
+  `wlr_xwayland_surface_has_window_type()` string lookups. Managed vs
+  override-redirect state is cached in `Client.x11_unmanaged` and
+  `client_is_unmanaged()` reads that flag; `set_override_redirect` rebuilds the
+  client through `unmapnotify()`/`mapnotify()`. `set_decorations` sets
+  `Client.x11_csd`, and `client_update_borders()` removes server borders for
+  CSD/fullscreen/unmanaged windows.
 - Keyboards: `KeyboardGroup.keysyms` is an owned fixed array, not a pointer
   into the keymap. All groups (physical and virtual) live in
   `keyboard_groups`; reload clears repeat state before swapping keymaps and

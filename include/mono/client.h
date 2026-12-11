@@ -1,3 +1,7 @@
+#ifdef XWAYLAND
+#include "mono/xwayland.h"
+#endif
+
 static inline int
 client_is_x11(Client *c)
 {
@@ -208,10 +212,10 @@ client_is_float_type(Client *c)
 		if (surface->modal)
 			return 1;
 
-		if (wlr_xwayland_surface_has_window_type(surface, WLR_XWAYLAND_NET_WM_WINDOW_TYPE_DIALOG)
-				|| wlr_xwayland_surface_has_window_type(surface, WLR_XWAYLAND_NET_WM_WINDOW_TYPE_SPLASH)
-				|| wlr_xwayland_surface_has_window_type(surface, WLR_XWAYLAND_NET_WM_WINDOW_TYPE_TOOLBAR)
-				|| wlr_xwayland_surface_has_window_type(surface, WLR_XWAYLAND_NET_WM_WINDOW_TYPE_UTILITY)) {
+		if (mono_xwayland_atom_is(surface, MONO_XWAYLAND_ATOM_DIALOG)
+				|| mono_xwayland_atom_is(surface, MONO_XWAYLAND_ATOM_SPLASH)
+				|| mono_xwayland_atom_is(surface, MONO_XWAYLAND_ATOM_TOOLBAR)
+				|| mono_xwayland_atom_is(surface, MONO_XWAYLAND_ATOM_UTILITY)) {
 			return 1;
 		}
 
@@ -275,9 +279,32 @@ client_is_unmanaged(Client *c)
 {
 #ifdef XWAYLAND
 	if (client_is_x11(c))
-		return c->surface.xwayland->override_redirect;
+		return c->x11_unmanaged;
 #endif
 	return 0;
+}
+
+static inline int
+client_is_csd(Client *c)
+{
+#ifdef XWAYLAND
+	if (client_is_x11(c))
+		return c->x11_csd;
+#endif
+	return 0;
+}
+
+/* Server-side border widths for the current state. Override-redirect and
+ * client-side-decorated X11 windows, and fullscreen windows, get none. */
+static inline void
+client_update_borders(Client *c)
+{
+	int border = !c->isfullscreen && !client_is_unmanaged(c)
+			&& !client_is_csd(c);
+
+	c->ibw = border ? cfg.appearance.inner_border_px : 0;
+	c->obw = border ? cfg.appearance.outer_border_px : 0;
+	c->bw = c->ibw + c->obw;
 }
 
 static inline void

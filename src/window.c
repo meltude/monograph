@@ -194,7 +194,16 @@ destroynotify(struct wl_listener *listener, void *data)
 		wl_list_remove(&c->associate.link);
 		wl_list_remove(&c->configure.link);
 		wl_list_remove(&c->dissociate.link);
+		wl_list_remove(&c->override_redirect.link);
+		wl_list_remove(&c->request_close.link);
+		wl_list_remove(&c->request_minimize.link);
+		wl_list_remove(&c->request_move.link);
+		wl_list_remove(&c->request_resize.link);
+		wl_list_remove(&c->set_class.link);
+		wl_list_remove(&c->set_decorations.link);
+		wl_list_remove(&c->set_geometry.link);
 		wl_list_remove(&c->set_hints.link);
+		wl_list_remove(&c->set_window_type.link);
 	} else
 #endif
 	{
@@ -413,6 +422,13 @@ mapnotify(struct wl_listener *listener, void *data)
 	Monitor *m;
 	int i;
 
+#ifdef XWAYLAND
+	if (client_is_x11(c)) {
+		c->x11_unmanaged = c->surface.xwayland->override_redirect;
+		client_update_borders(c);
+	}
+#endif
+
 	/* Create scene tree for this client and its border */
 	c->scene = client_surface(c)->data = wlr_scene_tree_create(layers[LyrTile]);
 	wl_list_init(&c->canvas_nodes);
@@ -432,7 +448,7 @@ mapnotify(struct wl_listener *listener, void *data)
 
 	/* Handle unmanaged clients first so we can return prior create borders */
 	if (client_is_unmanaged(c)) {
-		/* Unmanaged clients always are floating */
+		/* Unmanaged clients are always floating and borderless. */
 		wlr_scene_node_reparent(&c->scene->node, layers[LyrFloat]);
 		wlr_scene_node_set_position(&c->scene->node, c->geom.x, c->geom.y);
 		client_set_size(c, c->geom.width, c->geom.height);
@@ -852,9 +868,7 @@ setfullscreen(Client *c, int fullscreen)
 	c->isfullscreen = fullscreen;
 	if (!c->mon || !client_surface(c)->mapped)
 		return;
-	c->ibw = fullscreen ? 0 : cfg.appearance.inner_border_px;
-	c->obw = fullscreen ? 0 : cfg.appearance.outer_border_px;
-	c->bw  = c->ibw + c->obw;
+	client_update_borders(c);
 	client_set_fullscreen(c, fullscreen);
 	wlr_scene_node_reparent(&c->scene->node, layers[c->isfullscreen
 			? LyrFS : c->isfloating ? LyrFloat : LyrTile]);

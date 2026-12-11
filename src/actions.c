@@ -2,6 +2,8 @@
 
 /* Config action dispatch and process actions. */
 
+#include "mono/actions.h"
+
 
 void
 chvt(const Arg *arg)
@@ -51,32 +53,13 @@ parse_uint_arg(const char *text, uint32_t *value)
 static ActionType
 action_type(const char *action)
 {
-	if (!strcmp(action, "spawn")) return ActionSpawn;
-	if (!strcmp(action, "killclient")) return ActionKillClient;
-	if (!strcmp(action, "togglefloating")) return ActionToggleFloating;
-	if (!strcmp(action, "togglefullscreen")) return ActionToggleFullscreen;
-	if (!strcmp(action, "togglegaps")) return ActionToggleGaps;
-	if (!strcmp(action, "quit")) return ActionQuit;
-	if (!strcmp(action, "viewshift")) return ActionViewShift;
-	if (!strcmp(action, "togglecanvas")) return ActionCanvasToggle;
-	if (!strcmp(action, "canvaspan")) return ActionCanvasPan;
-	if (!strcmp(action, "tagshift")) return ActionTagShift;
-	if (!strcmp(action, "movecenter")) return ActionMoveCenter;
-	if (!strcmp(action, "view")) return ActionView;
-	if (!strcmp(action, "toggleview")) return ActionToggleView;
-	if (!strcmp(action, "tag")) return ActionTag;
-	if (!strcmp(action, "toggletag")) return ActionToggleTag;
-	if (!strcmp(action, "focusdir")) return ActionFocusDir;
-	if (!strcmp(action, "swapdir")) return ActionSwapDir;
-	if (!strcmp(action, "focusmon")) return ActionFocusMonitor;
-	if (!strcmp(action, "setlayout")) return ActionSetLayout;
-	if (!strcmp(action, "tagmon")) return ActionTagMonitor;
-	if (!strcmp(action, "moveresize")) return ActionMoveResize;
-	if (!strcmp(action, "chvt")) return ActionChvt;
-	if (!strcmp(action, "resize")) return ActionResize;
-	if (!strcmp(action, "mode")) return ActionMode;
-	if (!strcmp(action, "move")) return ActionMove;
-	if (!strcmp(action, "split")) return ActionSplit;
+	size_t i;
+
+	if (!action)
+		return ActionUnknown;
+	for (i = 0; i < LENGTH(action_names); i++)
+		if (!strcmp(action, action_names[i].name))
+			return action_names[i].type;
 	return ActionUnknown;
 }
 
@@ -84,31 +67,27 @@ action_type(const char *action)
 static enum wlr_direction
 direction_arg(const char *name)
 {
+	size_t i;
+
 	if (!name)
 		return (enum wlr_direction)-1;
-	switch (name[0]) {
-	case 'l': return !strcmp(name, "left") ? WLR_DIRECTION_LEFT : -1;
-	case 'r': return !strcmp(name, "right") ? WLR_DIRECTION_RIGHT : -1;
-	case 'u': return !strcmp(name, "up") ? WLR_DIRECTION_UP : -1;
-	case 'd': return !strcmp(name, "down") ? WLR_DIRECTION_DOWN : -1;
-	default: return (enum wlr_direction)-1;
-	}
+	for (i = 0; i < LENGTH(direction_names); i++)
+		if (!strcmp(name, direction_names[i].name))
+			return direction_names[i].direction;
+	return (enum wlr_direction)-1;
 }
 
 
 static uint32_t
 resize_axis_arg(const char *name)
 {
+	size_t i;
+
 	if (!name)
 		return WLR_EDGE_NONE;
-	if (!strcmp(name, "width") || !strcmp(name, "horizontal"))
-		return RESIZE_AXIS_HORIZONTAL;
-	if (!strcmp(name, "height") || !strcmp(name, "vertical"))
-		return RESIZE_AXIS_VERTICAL;
-	if (!strcmp(name, "left")) return WLR_EDGE_LEFT;
-	if (!strcmp(name, "right")) return WLR_EDGE_RIGHT;
-	if (!strcmp(name, "up")) return WLR_EDGE_TOP;
-	if (!strcmp(name, "down")) return WLR_EDGE_BOTTOM;
+	for (i = 0; i < LENGTH(resize_axis_names); i++)
+		if (!strcmp(name, resize_axis_names[i].name))
+			return resize_axis_names[i].axis;
 	return WLR_EDGE_NONE;
 }
 
@@ -116,12 +95,13 @@ resize_axis_arg(const char *name)
 static int
 resize_unit_arg(const char *name)
 {
+	size_t i;
+
 	if (!name || !*name)
 		return ResizeUnitDefault;
-	if (!strcmp(name, "px"))
-		return ResizeUnitPx;
-	if (!strcmp(name, "ppt"))
-		return ResizeUnitPpt;
+	for (i = 0; i < LENGTH(resize_unit_names); i++)
+		if (!strcmp(name, resize_unit_names[i].name))
+			return resize_unit_names[i].unit;
 	return -1;
 }
 
@@ -130,14 +110,13 @@ resize_unit_arg(const char *name)
 static int
 split_kind_arg(const char *name)
 {
+	size_t i;
+
 	if (!name)
 		return -1;
-	if (!strcmp(name, "h") || !strcmp(name, "horizontal"))
-		return SplitHorizontal;
-	if (!strcmp(name, "v") || !strcmp(name, "vertical"))
-		return SplitVertical;
-	if (!strcmp(name, "t") || !strcmp(name, "toggle"))
-		return SplitToggle;
+	for (i = 0; i < LENGTH(split_kind_names); i++)
+		if (!strcmp(name, split_kind_names[i].name))
+			return split_kind_names[i].kind;
 	return -1;
 }
 

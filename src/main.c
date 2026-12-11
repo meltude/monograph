@@ -203,7 +203,18 @@ typedef struct {
 	struct wl_listener associate;
 	struct wl_listener dissociate;
 	struct wl_listener configure;
+	struct wl_listener override_redirect;
+	struct wl_listener request_close;
+	struct wl_listener request_minimize;
+	struct wl_listener request_move;
+	struct wl_listener request_resize;
+	struct wl_listener set_class;
+	struct wl_listener set_decorations;
+	struct wl_listener set_geometry;
 	struct wl_listener set_hints;
+	struct wl_listener set_window_type;
+	int x11_csd;       /* client draws its own decorations; no server border */
+	int x11_unmanaged; /* managed/unmanaged state last applied to the tree */
 #endif
 	unsigned int bw;  /* total border width = ibw + obw */
 	unsigned int ibw; /* inner border width */
@@ -660,10 +671,20 @@ static struct wl_listener new_session_lock = {.notify = locksession};
 #ifdef XWAYLAND
 static void activatex11(struct wl_listener *listener, void *data);
 static void associatex11(struct wl_listener *listener, void *data);
+static void commitx11(struct wl_listener *listener, void *data);
 static void configurex11(struct wl_listener *listener, void *data);
 static void createnotifyx11(struct wl_listener *listener, void *data);
 static void dissociatex11(struct wl_listener *listener, void *data);
+static void override_redirectx11(struct wl_listener *listener, void *data);
+static void requestclosex11(struct wl_listener *listener, void *data);
+static void requestminimizex11(struct wl_listener *listener, void *data);
+static void requestmovex11(struct wl_listener *listener, void *data);
+static void requestresizex11(struct wl_listener *listener, void *data);
+static void setclassx11(struct wl_listener *listener, void *data);
+static void setdecorationsx11(struct wl_listener *listener, void *data);
+static void setgeometryx11(struct wl_listener *listener, void *data);
 static void sethints(struct wl_listener *listener, void *data);
+static void setwindowtypex11(struct wl_listener *listener, void *data);
 static void xwaylandready(struct wl_listener *listener, void *data);
 static struct wl_listener new_xwayland_surface = {.notify = createnotifyx11};
 static struct wl_listener xwayland_ready = {.notify = xwaylandready};
@@ -973,8 +994,9 @@ on_config_reload(Config *newcfg, void *ud)
 			client_set_border_color(c, cfg.appearance.inner_border_color,
 				cfg.appearance.outer_border_color);
 
-		/* Fullscreen windows pick up border sizes when they leave it */
-		if (c->isfullscreen || (c->ibw == cfg.appearance.inner_border_px
+		/* Fullscreen and client-decorated windows keep their (zero) borders */
+		if (c->isfullscreen || client_is_csd(c)
+				|| (c->ibw == cfg.appearance.inner_border_px
 				&& c->obw == cfg.appearance.outer_border_px))
 			continue;
 		c->ibw = cfg.appearance.inner_border_px;
