@@ -1,4 +1,4 @@
-/* Included by src/main.c; do not compile separately. */
+/* Included by monograph/main.c; do not compile separately. */
 
 /* Config action dispatch and process actions. */
 

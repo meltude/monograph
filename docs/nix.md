@@ -67,7 +67,7 @@ The module:
 
 - writes `/etc/monograph/config.lua`
 - installs `monograph`, `monoctl`, and `monograph-autostart`
-- registers Monograph as a Wayland session via `share/wayland-sessions/monograph.desktop`
+- registers Monograph as a Wayland session via `monograph.desktop`
 - starts the session with `-c /etc/monograph/config.lua` unless
   `useSystemConfig = false`
 

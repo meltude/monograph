@@ -17,7 +17,7 @@ void __wrap_free(void *ptr)
 static void performance(void)
 {
 	Config sample = {0};
-	assert(!config_load("examples/config.lua", &sample));
+	assert(!config_load("config.lua", &sample));
 	size_t bytes = sizeof(sample) + sample.nkeybinds * sizeof(CfgKeybind)
 			+ sample.nbuttons * sizeof(CfgButton);
 	for (int i = 0; i < sample.nkeybinds + sample.nbuttons; i++) {

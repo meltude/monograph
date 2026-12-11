@@ -19,11 +19,13 @@ floating windows and fullscreen views remain available for everyone
 - Floating, fullscreen, gaps, smart gaps, and double borders
 - Lua 5.4 configuration with callback-driven key bindings
 - Live config reload with previous config retained after Lua errors
+- Reload instruction budget, load-time action/binding validation, and typed config warnings
 - Window rules, monitor rules, input settings, and ordered autostart
-- `monoctl` IPC client for scripts and status bars
+- `monoctl` IPC client for scripts and status bars, including JSON Lines and event filtering
 - `ext-workspace-v1` integration
 - Layer shell, session lock, idle inhibition, screencopy, and output management
 - XWayland support
+- ASan/UBSan regression target and headless/Nix VM test paths
 
 ## Quick Start
 
@@ -55,7 +57,7 @@ Build output:
 
 ```text
 build/monograph
-tools/monoctl/build/monoctl
+build/monoctl/monoctl
 ```
 
 Use `make release` and `sudo make install-release` for stripped binaries with
@@ -66,7 +68,7 @@ Install starter configuration:
 
 ```sh
 mkdir -p ~/.config/monograph
-cp examples/config.lua ~/.config/monograph/config.lua
+cp config.lua ~/.config/monograph/config.lua
 ```
 
 `make install` also installs a Wayland session entry at
@@ -82,7 +84,7 @@ monograph
 Use local build without installing:
 
 ```sh
-./build/monograph -c ./examples/config.lua
+./build/monograph -c ./config.lua
 ```
 
 ## Lua Configuration
@@ -100,7 +102,7 @@ Saving valid config applies it live: bindings, input, monitor rules, borders,
 gaps, and newly added autostart commands, with no restart.
 
 See [Configuration](docs/configuration.md) and the commented
-[`examples/config.lua`](examples/config.lua).
+[`config.lua`](config.lua).
 
 ## Documentation
 
@@ -111,6 +113,8 @@ See [Configuration](docs/configuration.md) and the commented
 - [Actions](docs/actions.md): supported `monograph.action()` names and arguments
 - [Nix](docs/nix.md): flake outputs, NixOS/Home Manager/hjem modules, test VM
 - [monoctl IPC](docs/monoctl.md): query, watch, and change compositor state
+- [Feature Matrix](docs/features.md): implemented, planned, and unsupported
+  behavior
 - [Troubleshooting](docs/troubleshooting.md): config, build, runtime, XWayland,
   IPC, and memory issues
 
@@ -128,14 +132,27 @@ monograph [-v] [-d] [-s startup-command] [-c config-file]
 ## Project Layout
 
 ```text
-config/             compiled layout defaults
+monograph/          compositor source
+  config/           Lua VM, hot reload, bindings, compiled defaults
+  desktop/          canvas, XWayland, visuals, session-facing behavior
+  input/            seat, keyboard, pointer, cursor, drag
+  tree/             dwindle tree, clients, outputs, workspaces
+  commands/         monograph.action() dispatch
+  main.c            translation unit and server setup
+  server.c          lifecycle teardown and signals
+  ipc-server.c      dwl-ipc server implementation
+  status.c          bar and IPC status formatting
+monoctl/            IPC command-line client
+common/             code shared by the compositor and tools
+include/mono/       compositor headers
+include/common/     shared headers
+protocols/xml/      Wayland protocol XML (generated files go in build/)
 docs/               user documentation
-examples/           starter Lua configuration
-include/mono/            compositor headers and protocol integration
-protocols/          Wayland protocol XML and generated bindings
-src/                compositor source
-tools/monoctl/      IPC command-line client
-build/              compositor build output
+tests/              unit, animation, IPC, and Nix VM tests
+nix/                NixOS, Home Manager, hjem modules and VM
+config.lua          starter Lua configuration
+monograph.desktop   Wayland session entry
+build/              build output, including generated protocol files
 ```
 
 ## Credits

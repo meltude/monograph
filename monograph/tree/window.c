@@ -1,4 +1,4 @@
-/* Included by src/main.c; do not compile separately. */
+/* Included by monograph/main.c; do not compile separately. */
 
 /* Client/window lifecycle, focus, tags, fullscreen and tiling entrypoint. */
 
@@ -830,9 +830,9 @@ splitclient(int kind)
 	case SplitVertical: top = 1; break;
 	case SplitToggle: top = !top; break;
 	}
-	/* split_ratio was tuned for the old axis; start the new one even. */
-	if (top != parent->split_top)
-		parent->split_ratio = 1.0f;
+	/* Keep the user's ratio when the split axis changes. Resetting it to an
+	 * even split would silently throw away a tuned resize on every
+	 * horizontal/vertical toggle. */
 	parent->split_top = top;
 	parent->split_fixed = 1;
 	parent->split_pinned = 1;

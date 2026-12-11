@@ -23,7 +23,7 @@
     DEALINGS IN THE SOFTWARE.
   </copyright>
 
-  <interface name="zdwl_ipc_manager_v2" version="3">
+  <interface name="zdwl_ipc_manager_v2" version="4">
     <description summary="manage dwl state">
       This interface is exposed as a global in the Wayland registry and allows
       clients to query and set dwl state.
@@ -69,7 +69,7 @@
     </event>
   </interface>
 
-  <interface name="zdwl_ipc_output_v2" version="3">
+  <interface name="zdwl_ipc_output_v2" version="4">
     <description summary="interact with dwl output state">
       Observe and control a dwl output.
     </description>
@@ -78,6 +78,18 @@
       <entry name="none" value="0" summary="no state"/>
       <entry name="active" value="1" summary="tag is active"/>
       <entry name="urgent" value="2" summary="tag has urgent client"/>
+    </enum>
+
+    <enum name="event" since="4">
+      <entry name="active" value="1" summary="selected output changed"/>
+      <entry name="tags" value="2" summary="tag state changed"/>
+      <entry name="layout" value="4" summary="layout index or symbol changed"/>
+      <entry name="title" value="8" summary="focused client title changed"/>
+      <entry name="appid" value="16" summary="focused client appid changed"/>
+      <entry name="fullscreen" value="32" summary="fullscreen state changed"/>
+      <entry name="floating" value="64" summary="floating state changed"/>
+      <entry name="mode" value="128" summary="binding mode changed"/>
+      <entry name="all" value="4294967295" summary="every event"/>
     </enum>
 
     <request name="release" type="destructor">
@@ -187,5 +199,16 @@
       </description>
       <arg name="mode" type="string"/>
     </event>
+
+    <request name="set_events" since="4">
+      <description summary="select which events this output sends">
+        Limit subsequent events to the given bitmask. Omitting this request
+        keeps the default of all events. Narrow masks send the current state
+        for the selected groups once, then only changes. The all mask keeps
+        full-state frames for legacy clients.
+      </description>
+      <arg name="mask" type="uint" enum="event" summary="bitmask of events"/>
+    </request>
+
   </interface>
 </protocol>

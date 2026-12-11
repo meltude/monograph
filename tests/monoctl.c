@@ -5,18 +5,18 @@
 #define wl_proxy_add_listener test_proxy_add_listener
 #define wl_display_connect test_display_connect
 #define wl_display_flush test_display_flush
-#include "../tools/monoctl/src/main.c"
+#include "../monoctl/main.c"
 #undef main
 #include <assert.h>
 #include <stdarg.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
-static uint32_t requested_mask, requested_toggle;
-static int subscriptions;
+static uint32_t requested_mask, requested_toggle, requested_events;
+static int subscriptions, event_requests;
 
-uint32_t test_proxy_get_version(struct wl_proxy *proxy) { return 2; }
-int test_proxy_add_listener(struct wl_proxy *proxy, void (**impl)(void), void *data) { return 0; }
+uint32_t test_proxy_get_version(struct wl_proxy *proxy) { return 4; }
+int test_proxy_add_listener(struct wl_proxy *proxy, void (**impl)(void), void *data) { free(data); return 0; }
 
 struct wl_proxy *test_proxy_marshal_flags(struct wl_proxy *proxy, uint32_t opcode,
 		const struct wl_interface *interface, uint32_t version, uint32_t flags, ...)
@@ -29,6 +29,12 @@ struct wl_proxy *test_proxy_marshal_flags(struct wl_proxy *proxy, uint32_t opcod
 		requested_mask = va_arg(args, uint32_t);
 		requested_toggle = va_arg(args, uint32_t);
 		va_end(args);
+	} else if (opcode == ZDWL_IPC_OUTPUT_V2_SET_EVENTS) {
+		va_list args;
+		va_start(args, flags);
+		requested_events = va_arg(args, uint32_t);
+		va_end(args);
+		event_requests++;
 	}
 	return (void *)1;
 }
@@ -81,6 +87,9 @@ json_output_test(void)
 
 int main(void)
 {
+	assert(parse_events("tags,mode") == (ZDWL_IPC_OUTPUT_V2_EVENT_TAGS
+			| ZDWL_IPC_OUTPUT_V2_EVENT_MODE));
+	assert(parse_events("all") == ZDWL_IPC_OUTPUT_V2_EVENT_ALL);
 	pid_t pid = fork();
 	assert(pid >= 0);
 	if (!pid) {
@@ -106,6 +115,13 @@ int main(void)
 	dwl_ipc_manager = (void *)1;
 	wl_output_name(NULL, (void *)1, "HEADLESS-2");
 	assert(subscriptions == 1);
+	/* -e must reach the server as a set_events request. */
+	events_flag = 1;
+	event_mask = ZDWL_IPC_OUTPUT_V2_EVENT_TAGS;
+	wl_output_name(NULL, (void *)1, "HEADLESS-3");
+	assert(subscriptions == 2);
+	assert(event_requests == 1 && requested_events == ZDWL_IPC_OUTPUT_V2_EVENT_TAGS);
+	events_flag = 0;
 	free(focused_output);
 	focused_output = NULL;
 	pid = fork();

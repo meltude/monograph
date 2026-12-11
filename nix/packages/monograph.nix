@@ -58,7 +58,7 @@ stdenv.mkDerivation rec {
     install -Dm555 ${../scripts/monograph-autostart.sh} \
       $out/bin/monograph-autostart
 
-    install -Dm644 ${../../share/wayland-sessions/monograph.desktop} \
+    install -Dm644 ${../../monograph.desktop} \
       $out/share/wayland-sessions/monograph.desktop
   '';
 

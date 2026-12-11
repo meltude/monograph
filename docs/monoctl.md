@@ -10,7 +10,7 @@ The client connects to compositor selected by `WAYLAND_DISPLAY`.
 After `make`:
 
 ```text
-tools/monoctl/build/monoctl
+build/monoctl/monoctl
 ```
 
 `make install` installs it as `monoctl` under configured `PREFIX/bin`.
@@ -94,6 +94,23 @@ Watch only tags and focused client:
 ```sh
 monoctl -w -t -c
 ```
+
+Subscribe to a narrower set of event groups with `-e`:
+
+```sh
+monoctl -w -e tags,mode
+monoctl -w -e title,appid -j
+monoctl -o eDP-1 -w -e active,tags
+```
+
+Accepted names are `active`, `tags`, `layout`, `title`, `appid`,
+`fullscreen`, `floating`, `mode`, and `all`. On `dwl-ipc-unstable-v2` version 4
+and later the client asks the server for that mask, so unrelated state changes
+do not wake the watcher. For a narrow mask the server refreshes the selected
+groups once, then sends frames only when one of those values changes. The
+`all` mask keeps the legacy behavior of sending the full state in every frame,
+which keeps JSON consumers complete. Older compositors ignore the request, but
+`-e` still limits which fields are printed.
 
 Watch output hotplug events:
 

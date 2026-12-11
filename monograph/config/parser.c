@@ -1,12 +1,14 @@
 #define _XOPEN_SOURCE 700
 /* Here be a small dragon.
  * Not as large as the monster
- * in src/mono.c
+ * in monograph/config/parser.c
  * but you get the idea */
 
 #include "mono/parser.h"
+#include "mono/action-list.h"
 
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
@@ -32,7 +34,7 @@
 #include <wlr/types/wlr_keyboard.h>
 #include <libinput.h>
 
-/* Forward declarations from src/mono.c  */
+/* Forward declarations from monograph/main.c  */
 extern struct wl_list mons;
 extern struct wl_list clients;
 extern void dispatch_action(const char *action, const char (*args)[CFG_MAX_STRLEN], int nargs);
@@ -41,6 +43,49 @@ void arrange(void *m);
 lua_State *g_L = NULL;
 static Config *g_loading_cfg = NULL;
 static char g_bind_mode[CFG_MAX_STRLEN]; /* active mode_block context */
+static char g_config_path[PATH_MAX];     /* for diagnostics, never owned */
+
+/*
+ * A config file may run arbitrary top-level Lua. Bound the work so a typo
+ * such as `while true do end` cannot freeze the compositor thread during a
+ * hot reload. Normal configs use a tiny fraction of this budget.
+ */
+#define CFG_INSTRUCTION_BUDGET (5 * 1000 * 1000)
+#define CFG_INSTRUCTION_STEP   (100 * 1000)
+static int config_instruction_budget;
+
+static int
+config_action_known(const char *name)
+{
+#define MONO_ACTION_MATCH(action, type) \
+	if (!strcmp(name, #action)) return 1;
+	MONO_ACTION_LIST(MONO_ACTION_MATCH)
+#undef MONO_ACTION_MATCH
+	return 0;
+}
+
+static void
+config_instruction_hook(lua_State *L, lua_Debug *ar)
+{
+	(void)ar;
+	config_instruction_budget -= CFG_INSTRUCTION_STEP;
+	if (config_instruction_budget <= 0)
+		luaL_error(L, "configuration exceeded the instruction budget "
+		              "(possible infinite loop)");
+}
+
+static void
+config_warnf(const char *fmt, ...)
+{
+	va_list ap;
+
+	fprintf(stderr, "monograph config: %s: ",
+	        g_config_path[0] ? g_config_path : "<config>");
+	va_start(ap, fmt);
+	vfprintf(stderr, fmt, ap);
+	va_end(ap);
+	fputc('\n', stderr);
+}
 
 /* Internal watcher state */
 
@@ -77,6 +122,8 @@ lua_get_string(lua_State *L, const char *key, char *buf, size_t bufsz)
 	bool ok = lua_isstring(L, -1);
 	if (ok)
 		strncpy(buf, lua_tostring(L, -1), bufsz - 1);
+	else if (!lua_isnil(L, -1))
+		config_warnf("'%s' must be a string, ignoring it", key);
 	lua_pop(L, 1);
 	return ok;
 }
@@ -96,6 +143,8 @@ lua_get_int(lua_State *L, const char *key, int def)
 		else
 			fprintf(stderr, "monograph config: '%s' out of range, using %d\n",
 			        key, def);
+	} else if (!lua_isnil(L, -1)) {
+		config_warnf("'%s' must be an integer, using %d", key, def);
 	}
 	lua_pop(L, 1);
 	return val;
@@ -120,6 +169,8 @@ lua_get_double(lua_State *L, const char *key, double def)
 {
 	lua_getfield(L, -1, key);
 	double val = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : def;
+	if (!lua_isnumber(L, -1) && !lua_isnil(L, -1))
+		config_warnf("'%s' must be a number, using %g", key, def);
 	lua_pop(L, 1);
 	return val;
 }
@@ -129,6 +180,9 @@ lua_get_bool(lua_State *L, const char *key, bool def)
 {
 	lua_getfield(L, -1, key);
 	bool val = lua_isboolean(L, -1) ? lua_toboolean(L, -1) : def;
+	if (!lua_isboolean(L, -1) && !lua_isnil(L, -1))
+		config_warnf("'%s' must be true or false, using %s",
+		             key, def ? "true" : "false");
 	lua_pop(L, 1);
 	return val;
 }
@@ -819,13 +873,19 @@ l_mono_action(lua_State *L)
 	int nargs = 0;
 	int n = lua_gettop(L) - 1;
 
-	for (int i = 0; i < n && nargs < CFG_MAX_ARGS; i++) {
-		const char *s = lua_tostring(L, i + 2);
-		if (s) {
-			strncpy(args[nargs], s, CFG_MAX_STRLEN - 1);
-			args[nargs][CFG_MAX_STRLEN - 1] = '\0';
-			nargs++;
-		}
+	if (!config_action_known(name))
+		return luaL_error(L, "unknown action '%s'", name);
+	if (n > CFG_MAX_ARGS)
+		return luaL_error(L, "too many action arguments (maximum %d)", CFG_MAX_ARGS);
+
+	for (int i = 0; i < n; i++) {
+		const char *s;
+		if (!lua_isstring(L, i + 2) && !lua_isnumber(L, i + 2))
+			return luaL_argerror(L, i + 2, "string or number expected");
+		s = lua_tostring(L, i + 2);
+		strncpy(args[nargs], s, CFG_MAX_STRLEN - 1);
+		args[nargs][CFG_MAX_STRLEN - 1] = '\0';
+		nargs++;
 	}
 
 	dispatch_action(name, args, nargs);
@@ -905,6 +965,8 @@ l_mono_action_factory(lua_State *L)
 {
 	const char *action = lua_tostring(L, lua_upvalueindex(1));
 	int nargs = lua_gettop(L);
+	if (!config_action_known(action))
+		return luaL_error(L, "unknown action '%s'", action);
 	if (nargs > CFG_MAX_ARGS)
 		return luaL_error(L, "too many action arguments (maximum %d)", CFG_MAX_ARGS);
 
@@ -982,6 +1044,34 @@ register_mono_api(lua_State *L)
 	lua_setglobal(L, "monograph");
 }
 
+/* Warn once about top-level settings with the wrong shape. The section
+ * parsers already fall back to defaults; this makes silent typos visible. */
+static void
+config_validate_globals(lua_State *L)
+{
+	static const char *const tables[] = {
+		"appearance", "animations", "input", "rules", "monitors",
+		"keybinds", "buttons", "autostart",
+	};
+	static const char *const booleans[] = {
+		"sloppy_focus", "bypass_surface_visibility",
+	};
+
+	for (size_t i = 0; i < sizeof(tables) / sizeof(tables[0]); i++) {
+		lua_getglobal(L, tables[i]);
+		if (!lua_isnil(L, -1) && !lua_istable(L, -1))
+			config_warnf("'%s' must be a table, using defaults", tables[i]);
+		lua_pop(L, 1);
+	}
+	for (size_t i = 0; i < sizeof(booleans) / sizeof(booleans[0]); i++) {
+		lua_getglobal(L, booleans[i]);
+		if (!lua_isnil(L, -1) && !lua_isboolean(L, -1))
+			config_warnf("'%s' must be true or false, using default",
+			             booleans[i]);
+		lua_pop(L, 1);
+	}
+}
+
 int
 config_load(const char *path, Config *out)
 {
@@ -993,6 +1083,7 @@ config_load(const char *path, Config *out)
 	memset(cfg, 0, sizeof(*cfg));
 	strcpy(cfg->key_mode, "default");
 	strcpy(cfg->status_format, "auto");
+	snprintf(g_config_path, sizeof(g_config_path), "%s", path ? path : "");
 
 	L = luaL_newstate();
 	if (!L) {
@@ -1005,11 +1096,16 @@ config_load(const char *path, Config *out)
 	g_L = L;
 
 	g_loading_cfg = cfg;
+	config_instruction_budget = CFG_INSTRUCTION_BUDGET;
+	lua_sethook(L, config_instruction_hook, LUA_MASKCOUNT, CFG_INSTRUCTION_STEP);
 	if (luaL_dofile(L, path) != LUA_OK) {
+		lua_sethook(L, NULL, 0, 0);
 		lua_log_error(L, "load");
 		goto failed;
 	}
+	lua_sethook(L, NULL, 0, 0);
 	g_loading_cfg = NULL;
+	config_validate_globals(L);
 
 	lua_getglobal(L, "sloppy_focus");
 	cfg->sloppyfocus = lua_isboolean(L, -1) ? lua_toboolean(L, -1) : true;

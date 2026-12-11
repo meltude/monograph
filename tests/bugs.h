@@ -1,5 +1,5 @@
 /* Correctness regressions using the animation suite's CPU scene fixture. */
-#include "../tools/monoctl/include/dwl-ipc-unstable-v2-protocol.h"
+#include "../build/monoctl/dwl-ipc-unstable-v2-protocol.h"
 
 /* A valid second layout for the layout-toggle test. It has no arrange
  * function, so arrange() leaves client geometry alone. */
@@ -419,14 +419,15 @@ static void bug_split_command(void)
 	assert((*root)->children[0]->box.width == 1000);
 	assert((*root)->children[0]->box.height == 350);
 
-	/* A ratio tuned for the old axis must not leak into the new one. */
+	/* A tuned ratio follows the pair across an orientation change. */
 	(*root)->split_ratio = 1.6f;
 	strcpy(args[0], "toggle");
 	dispatch_action("split", args, 1);
 	assert(!(*root)->split_top);
-	assert((*root)->split_ratio == 1.0f);
-	assert((*root)->children[0]->box.width == 500);
+	assert((*root)->split_ratio == 1.6f);
+	assert((*root)->children[0]->box.width == 800);
 	assert((*root)->children[0]->box.height == 700);
+	(*root)->split_ratio = 1.0f;
 
 	/* Unknown and missing arguments leave the tree alone. */
 	strcpy(args[0], "sideways");
@@ -783,7 +784,16 @@ static void bug_ipc(void)
 	zdwl_ipc_output_v2_add_listener(proxy, &listener, NULL);
 	IpcOutput *out = ecalloc(1, sizeof(*out));
 	out->mon = &f.m;
-	out->resource = wl_resource_create(test_client, &zdwl_ipc_output_v2_interface, 3,
+	/* An explicit mask opts into change-only frames. */
+	out->event_mask = ZDWL_IPC_OUTPUT_V2_EVENT_ACTIVE
+		| ZDWL_IPC_OUTPUT_V2_EVENT_TAGS
+		| ZDWL_IPC_OUTPUT_V2_EVENT_LAYOUT
+		| ZDWL_IPC_OUTPUT_V2_EVENT_TITLE
+		| ZDWL_IPC_OUTPUT_V2_EVENT_APPID
+		| ZDWL_IPC_OUTPUT_V2_EVENT_FULLSCREEN
+		| ZDWL_IPC_OUTPUT_V2_EVENT_FLOATING
+		| ZDWL_IPC_OUTPUT_V2_EVENT_MODE;
+	out->resource = wl_resource_create(test_client, &zdwl_ipc_output_v2_interface, 4,
 			wl_proxy_get_id((struct wl_proxy *)proxy));
 	wl_resource_set_implementation(out->resource, &ipc_output_impl, out, ipc_output_destroy);
 	wl_list_insert(&ipc_outputs, &out->link);
@@ -799,12 +809,35 @@ static void bug_ipc(void)
 	assert(f.m.seltags == 0 && f.m.tagset[0] == 1 && bug_ipc_frames == frames_before);
 	zdwl_ipc_output_v2_set_layout(proxy, 0);
 	bug_roundtrip();
+	/* Setting the layout also publishes its symbol. */
 	assert(bug_ipc_frames > frames_before);
 	frames_before = bug_ipc_frames;
+	/* Refreshing unchanged state must not wake watchers. */
 	printstatus();
 	printstatus();
 	printstatus();
 	wl_event_loop_dispatch_idle(event_loop);
+	bug_roundtrip();
+	assert(bug_ipc_frames == frames_before);
+	/* A real change is coalesced into one frame. */
+	snprintf(cfg.key_mode, sizeof(cfg.key_mode), "resize");
+	printstatus();
+	printstatus();
+	printstatus();
+	wl_event_loop_dispatch_idle(event_loop);
+	bug_roundtrip();
+	assert(bug_ipc_frames == frames_before + 1);
+	/* A narrow subscription suppresses unrelated frames... */
+	zdwl_ipc_output_v2_set_events(proxy, 0);
+	bug_roundtrip();
+	frames_before = bug_ipc_frames;
+	snprintf(cfg.key_mode, sizeof(cfg.key_mode), "default");
+	printstatus();
+	wl_event_loop_dispatch_idle(event_loop);
+	bug_roundtrip();
+	assert(bug_ipc_frames == frames_before);
+	/* ...and refreshes the selected state when enabled. */
+	zdwl_ipc_output_v2_set_events(proxy, ZDWL_IPC_OUTPUT_V2_EVENT_MODE);
 	bug_roundtrip();
 	assert(bug_ipc_frames == frames_before + 1);
 	ipc_cleanupmon(&f.m);

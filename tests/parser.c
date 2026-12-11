@@ -1,6 +1,6 @@
 #define _XOPEN_SOURCE 700
 #include <assert.h>
-#include "../src/parser.c"
+#include "../monograph/config/parser.c"
 
 static char dispatched_action[CFG_MAX_STRLEN];
 void dispatch_action(const char *action, const char (*args)[CFG_MAX_STRLEN], int nargs)
@@ -11,7 +11,7 @@ void dispatch_action(const char *action, const char (*args)[CFG_MAX_STRLEN], int
 static void binding_regression(void)
 {
 	Config config = {0};
-	assert(!config_load("examples/config.lua", &config));
+	assert(!config_load("config.lua", &config));
 	assert(config.nkeybinds == 79 && config.nbuttons == 3);
 	assert(!strcmp(config.input.xkb_layout, "us"));
 	assert(config.appearance.gaps == 0);
@@ -148,6 +148,63 @@ static void mode_regression(void)
 	config_finish(&config);
 	lua_close(g_L);
 	g_L = NULL;
+	unlink(path);
+}
+
+static void
+validation_regression(void)
+{
+	char path[] = "/tmp/mono-validation-test-XXXXXX";
+	int fd = mkstemp(path);
+	assert(fd >= 0);
+	FILE *file = fdopen(fd, "w");
+	assert(file);
+	/* Wrong types must fall back to defaults, not take the compositor down. */
+	fputs("appearance = { gaps = 'wide' }\n"
+	      "input = { repeat_rate = 'fast', tap_to_click = 1 }\n"
+	      "log_level = 'debug'\n"
+	      "keybinds = 'nope'\n", file);
+	fclose(file);
+
+	Config config = {0};
+	assert(!config_load(path, &config));
+	assert(config.log_level == WLR_DEBUG);
+	assert(config.appearance.gaps == 10);
+	assert(config.input.repeat_rate == 50);
+	assert(config.input.tap_to_click);
+	assert(config.nkeybinds == 0);
+
+	/* Unknown action names fail at load time with Lua source context. */
+	file = fopen(path, "w");
+	assert(file);
+	fputs("mono.action('nope')\n", file);
+	fclose(file);
+	assert(config_load(path, &config) < 0);
+
+	config_finish(&config);
+	if (g_L) {
+		lua_close(g_L);
+		g_L = NULL;
+	}
+	unlink(path);
+}
+
+static void
+instruction_limit_regression(void)
+{
+	char path[] = "/tmp/mono-instruction-test-XXXXXX";
+	int fd = mkstemp(path);
+	assert(fd >= 0);
+	FILE *file = fdopen(fd, "w");
+	assert(file);
+	/* A reload must not block the compositor forever on top-level code. */
+	fputs("while true do end\n", file);
+	fclose(file);
+
+	Config config = {0};
+	assert(config_load(path, &config) < 0);
+	assert(!g_L);
+	config_finish(&config);
 	unlink(path);
 }
 
@@ -290,6 +347,8 @@ int main(void)
 	input_defaults_regression();
 	keycode_regression();
 	mode_regression();
+	validation_regression();
+	instruction_limit_regression();
 	watch_regression();
 	autostart_regression();
 	puts("parser regressions passed");

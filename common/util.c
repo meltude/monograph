@@ -4,7 +4,7 @@
 #include <string.h>
 #include <fcntl.h>
 
-#include "mono/util.h"
+#include "common/util.h"
 
 void
 die(const char *fmt, ...) {

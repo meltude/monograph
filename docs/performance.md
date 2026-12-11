@@ -61,6 +61,7 @@ required or enabled by default.
 make
 make check
 make check-headless   # Python 3 and a working scenefx renderer are required
+make sanitize         # ASan + UBSan build of the regression suites
 make performance     # CPU scene measurements and allocation assertions
 make release
 ```
@@ -68,7 +69,7 @@ make release
 Release output:
 
 - `build/release/monograph` and `build/release/monograph.debug`
-- `tools/monoctl/build/release/monoctl` and `monoctl.debug`
+- `build/monoctl/release/monoctl` and `monoctl.debug`
 
 The regular build retains debug information. Release generation is repeatable
 and preserves the unstripped binaries. Install the stripped release with:
@@ -87,9 +88,9 @@ Use a fresh build directory or `make clean` when changing compiler flags.
 - Live headless tests with zero and one output pass for regular and stripped
   release binaries.
 - Builds/tests with XWayland disabled pass.
-- AddressSanitizer and UndefinedBehaviorSanitizer pass for the regression
-  suite with leak detection disabled for the scene fixture/external libraries.
-- The parser ownership/reload tests also pass with leak detection enabled.
+- `make sanitize` runs the animation/tree, parser/hot-reload, and IPC client
+  suites under AddressSanitizer and UndefinedBehaviorSanitizer with leak
+  detection enabled. Tests free their fixtures so the run is clean.
 - A temporary staged release installation preserves binary contents and debug
   symbol output.
 

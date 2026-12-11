@@ -7,7 +7,7 @@ monograph uses Lua 5.4. Default path:
 ```
 
 Use `monograph -c path/to/config.lua` for another file. Start from
-[`examples/config.lua`](../examples/config.lua). If no user configuration is
+[`config.lua`](../config.lua). If no user configuration is
 readable, monograph falls back to `/etc/monograph/config.lua`.
 
 ## Configuration Style
@@ -187,7 +187,11 @@ append builders.
 ## Hot Reload
 
 monograph watches the active config with inotify. Valid reload replaces runtime config
-and callbacks; errors retain the prior config. Everything applies without a restart:
+and callbacks; errors retain the prior config. A config that exceeds the instruction
+budget (possible infinite loop) is treated as an error, so the compositor thread is not
+blocked. Unknown action names and malformed binding combinations fail at load time with
+the Lua file/line in the log. Wrong field types fall back to defaults with a warning
+that names the config path and field. Everything applies without a restart:
 
 - bindings, mouse bindings, rules for new windows, and later action reads
 - input settings (key repeat, libinput options) on connected devices

@@ -14,6 +14,8 @@ nix develop -c make check
 
 - `make check` builds and runs `build/test-animation`, `build/test-parser`,
   and `build/test-monoctl`.
+- `make sanitize` rebuilds and runs those suites with AddressSanitizer and
+  UndefinedBehaviorSanitizer (leak detection enabled). Keep fixtures leak-free.
 - Run one suite directly: `build/test-parser`, `build/test-monoctl`, or
   `build/test-animation` (`bugs` is the default and also runs the core
   animation regressions; `workspace` is the only other suite still wired up).
@@ -33,18 +35,20 @@ nix develop -c make check
 
 ## Code layout gotchas
 
-- `src/main.c` is one translation unit. It `#include`s the implementation
-  headers `include/mono/{client,ipc,ext,animation,actions,xwayland}.h` and the
-  domain units
-  `src/{dwindle,canvas,window,output,input,status,actions,xwayland}.c`.
+- `monograph/main.c` is one translation unit. It `#include`s the implementation
+  headers `include/mono/{client,ext,animation}.h`, the IPC server
+  `monograph/ipc-server.c`, and the domain units
+  `monograph/{tree/dwindle,tree/window,tree/output,desktop/canvas,input/input,status,commands/actions,desktop/xwayland,server}.c`.
   Those `.c` files are included, not compiled separately; the Makefile only
-  compiles `main.c`, `util.c`, `parser.c`, `workspace.c`, and generated
-  protocol C. The `main.o` rule lists every included `.c` as a dependency.
-- Domain ownership: `window.c` clients/focus/tags/fullscreen, `output.c`
-  monitors/layers/backdrop/output management/session lock, `input.c`
-  keyboard/pointer/seat/cursor/drag, `dwindle.c` tile tree, `canvas.c`
-  canvas transforms, `actions.c` action dispatch, `status.c` bar/IPC status,
-  `xwayland.c` X11 integration.
+  compiles `monograph/main.c`, `common/util.c`, `monograph/config/parser.c`,
+  `monograph/tree/workspace.c`, and generated protocol C. The `main.o` rule
+  lists every included `.c` as a dependency.
+- Domain ownership: `tree/window.c` clients/focus/tags/fullscreen,
+  `tree/output.c` monitors/layers/backdrop/output management/session lock,
+  `input/input.c` keyboard/pointer/seat/cursor/drag, `tree/dwindle.c` tile tree,
+  `desktop/canvas.c` canvas transforms, `commands/actions.c` action dispatch,
+  `status.c` bar/IPC status, `desktop/xwayland.c` X11 integration,
+  `server.c` lifecycle teardown and signals, `ipc-server.c` the IPC global.
 - XWayland (`xwayland.c`): `_NET_WM_WINDOW_TYPE` atoms are interned once by
   `xwaylandready()` and matched with `mono_xwayland_atom_is()`; the atom table
   lives in `include/mono/xwayland.h`. Do not go back to
@@ -86,40 +90,58 @@ nix develop -c make check
   `Monitor.status_text`. `"auto"` chooses human for terminals and regular log
   files, and the legacy dwl line protocol for pipes. Text status includes the
   active mode.
-- IPC: `dwl-ipc-unstable-v2` is now protocol v3 and includes a `mode` event.
-  Keep `protocols/xml/` and `tools/monoctl/protocols/` in sync. `monoctl -j`
-  emits JSON Lines with `mode`, tags, layout, client and output state;
-  `monoctl -M` prints the text mode line. Default get/watch text output also
-  includes mode. Server code must keep the `>= 3` resource-version guard.
+- IPC: `dwl-ipc-unstable-v2` is protocol v4. Version 3 added the `mode`
+  event; version 4 adds `set_events` with an `event` bitmask
+  (`active`, `tags`, `layout`, `title`, `appid`, `fullscreen`, `floating`,
+  `mode`). Keep `protocols/xml/` and `monoctl/protocols/` in sync. With an
+  explicit narrow mask the server sends the selected state once, then only
+  changed values, and emits `frame` only when something was sent. The default
+  `all` mask keeps legacy full-state frames so JSON output stays complete.
+  `monoctl -j` emits JSON Lines with `mode`, tags, layout, client and output
+  state; `monoctl -e` selects the event mask; `monoctl -M` prints the text mode
+  line. Guard older versions with `>= 2`, `>= 3`, and `>= 4` checks as
+  appropriate.
 - Lua actions added: `resize` (`grow`/`shrink`/`set`, axes, `px`/`ppt`),
   `move` (`left|right|up|down [amount] [px]`, `center`, `workspace <mask>`,
   `output <dir>`), `split` (`horizontal`/`vertical`/`toggle`), and `mode`.
   `split` reorients the focused tile's dwindle parent and pins the pair so the
   next window opened next to it uses that orientation; resize and edge-drop
-  pinning do not affect insertion. There is no tabbed or stacked layout and
-  `split none` is intentionally unsupported. The example
-  config binds `logo+r` to an active resize mode with `h/j/k/l` and arrow keys.
-- Tests include source directly: `tests/animation.c` includes `../src/main.c`,
-  and `tests/parser.c` includes `../src/parser.c`. Keep symbols static or add
-  stubs (for example `dispatch_action` in `tests/parser.c`). Static state and
-  helpers from included units are visible to tests; keep fixtures balanced with
-  `fixture_finish()` and clean ext-workspace state when using
-  `ext_workspace_manager`.
-- `tests/parser.c` hard-codes counts from `examples/config.lua` (currently 79
+  pinning do not affect insertion. A tuned `split_ratio` is preserved when the
+  axis flips. There is no tabbed or stacked layout and `split none` is
+  intentionally unsupported. The example config binds `logo+r` to an active
+  resize mode with `h/j/k/l` and arrow keys.
+- Tests include source directly: `tests/animation.c` includes
+  `../monograph/main.c`, and `tests/parser.c` includes
+  `../monograph/config/parser.c`. Keep symbols static or add stubs (for example
+  `dispatch_action` in `tests/parser.c`). Static state and helpers from
+  included units are visible to tests; keep fixtures balanced with
+  `fixture_finish()` (it frees every monitor dwindle root) and clean
+  ext-workspace state when using `ext_workspace_manager`.
+- `tests/parser.c` hard-codes counts from `config.lua` (currently 79
   keybinds, 3 buttons, `gaps == 0`, `xkb_layout == "us"`). Update the test when
   editing the example config. The example includes an active `resize` modal
   mode (`logo+r`, `h/j/k/l`, arrow keys, `Return`/`Escape`), active split
   bindings (`logo+ctrl+v/s/t`), and Sway-style `logo+Shift+arrow` movement.
-- `protocols/generated/` and `tools/monoctl/include/*-protocol.*` are generated
-  and gitignored. Edit the XML under `protocols/xml/` or
-  `tools/monoctl/protocols/`, never the generated files.
-- Infinite canvas mode was removed. `config/config.h` has only the dwindle
-  layout, and `togglecanvas`/`canvaspan` are intentional no-ops. Do not
+- `build/protocols/` and `build/monoctl/*-protocol.*` are generated and
+  gitignored. Edit the XML under `protocols/xml/` or
+  `monoctl/protocols/`, never the generated files. Generated output lives under
+  `build/` so the source tree stays clean.
+- Infinite canvas mode was removed. `monograph/config/defaults.h` has only the
+  dwindle layout, and `togglecanvas`/`canvaspan` are intentional no-ops. Do not
   reintroduce canvas code.
-- User-facing documentation for modes, resize/move actions, status formats,
-  JSON output, and Nix options lives in `docs/actions.md`,
-  `docs/configuration.md`, `docs/monoctl.md`, and `docs/nix.md`; keep those in
-  sync with behavior changes.
+- Config hardening: `config_load()` installs a Lua count hook with a 5M
+  instruction budget; exceeding it is a load error, so a `while true do end`
+  config cannot block reload. Unknown action names are rejected at load time
+  using the shared `include/mono/action-list.h` list. Wrong field types warn
+  with the config path and field name, then fall back to defaults. On failure
+  the old `g_L` state and `Config` stay live. A successful load closes the old
+  Lua state, which also releases old binding closures.
+- User-facing documentation for modes, resize/move actions, split ratios,
+  status formats, JSON output, event filtering, the feature matrix, and Nix
+  options lives in `docs/actions.md`, `docs/configuration.md`,
+  `docs/monoctl.md`, `docs/features.md`, and `docs/nix.md`; keep those in sync
+  with behavior changes. `make sanitize` runs ASan+UBSan over the regression
+  suites.
 
 ## Runtime facts
 
@@ -157,7 +179,7 @@ nix develop -c make check
   `nixosConfigurations.monograph-vm{,-sdl}`.
 - `monoctl` is a wrapper symlink into the `monograph` derivation; the real
   binary is built by the main Makefile.
-- `share/wayland-sessions/monograph.desktop` is the single session entry. The
+- `monograph.desktop` at the repository root is the single session entry. The
   Makefile installs it under `$(PREFIX)/share/wayland-sessions`, the package
   copies it to `$out/share/wayland-sessions`, and the NixOS module rewrites
   `Exec=` to the store path plus optional `-c /etc/monograph/config.lua`.

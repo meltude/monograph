@@ -61,7 +61,7 @@ static int test_waitid(idtype_t type, id_t id, siginfo_t *info, int options)
 #define wlr_pointer_constraint_v1_send_deactivated test_constraint_deactivated
 #define main mono_main
 #ifndef MONO_SOURCE
-#define MONO_SOURCE "../src/main.c"
+#define MONO_SOURCE "../monograph/main.c"
 #endif
 /* Renaming main removes C's implicit return rule at its usage-error exit. */
 #pragma GCC diagnostic push
@@ -211,6 +211,10 @@ static void fixture_finish(Fixture *f)
 {
 	if (ext_workspace_manager)
 		ext_workspace_cleanupmon(&f->m);
+	for (int i = 0; i < TAGCOUNT; i++) {
+		dwindle_free_tree(f->m.dwindle_root[i]);
+		f->m.dwindle_root[i] = NULL;
+	}
 	canvas_clear(&f->c);
 	wl_list_remove(&f->c.commit.link);
 	wlr_scene_node_destroy(&f->c.scene->node);

@@ -143,7 +143,7 @@ output.
 
 ## Default Bindings
 
-The starter `examples/config.lua` installs these bindings by default:
+The starter `config.lua` installs these bindings by default:
 
 | Binding | Action |
 |---|---|
@@ -213,10 +213,11 @@ monograph.action("split", "toggle")
 - `none` / `n`: rejected with an error; dwindle has no tabbed or flattened
   split.
 
-Flipping the axis resets that split to an even ratio, so a width ratio tuned
-for the old orientation does not leak into the new one. Only the focused
-tile's parent changes. `split` does nothing when the focused client is
-floating or fullscreen, has no tiled sibling, or the argument is unknown.
+The split ratio (set by resize mode or pointer resize) is preserved when the
+axis flips, so switching a tuned pair between horizontal and vertical does not
+throw the ratio away. Only the focused tile's parent changes. `split` does
+nothing when the focused client is floating or fullscreen, has no tiled
+sibling, or the argument is unknown.
 
 The next window opened next to a tile in a split pair honors that orientation,
 so `split vertical` followed by opening a window stacks it. The pair created

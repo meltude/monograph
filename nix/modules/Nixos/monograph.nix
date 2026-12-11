@@ -10,7 +10,7 @@ let
   sessionPackage = pkgs.runCommand "monograph-session" {
     passthru.providedSessions = [ "monograph" ];
   } ''
-    install -Dm644 ${../../../share/wayland-sessions/monograph.desktop} \
+    install -Dm644 ${../../../monograph.desktop} \
       $out/share/wayland-sessions/monograph.desktop
     substituteInPlace $out/share/wayland-sessions/monograph.desktop \
       --replace-fail 'Exec=monograph' \

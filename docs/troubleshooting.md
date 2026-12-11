@@ -12,7 +12,7 @@ Install starter config:
 
 ```sh
 mkdir -p ~/.config/monograph
-cp examples/config.lua ~/.config/monograph/config.lua
+cp config.lua ~/.config/monograph/config.lua
 ```
 
 If `XDG_CONFIG_HOME` is set, place file there instead:
@@ -214,4 +214,4 @@ Include:
 - relevant config section
 - exact reproduction steps
 - shortest decisive error line
-- whether issue also occurs with `examples/config.lua`
+- whether issue also occurs with `config.lua`

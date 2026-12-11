@@ -5,10 +5,12 @@
 #include <wlr/types/wlr_output_layout.h>
 #include <wlr/util/edges.h>
 
+#include "mono/action-list.h"
+
 /*
  * String -> value tables shared by the Lua action factories and
  * dispatch_action(). Keeping them here makes the accepted spellings a single
- * list instead of a chain of strcmp() calls in src/actions.c.
+ * list instead of a chain of strcmp() calls in monograph/commands/actions.c.
  */
 
 typedef struct {
@@ -16,34 +18,11 @@ typedef struct {
 	ActionType  type;
 } ActionName;
 
+#define MONO_ACTION_ENTRY(name, type) {#name, Action##type},
 static const ActionName action_names[] = {
-	{"spawn", ActionSpawn},
-	{"killclient", ActionKillClient},
-	{"togglefloating", ActionToggleFloating},
-	{"togglefullscreen", ActionToggleFullscreen},
-	{"togglegaps", ActionToggleGaps},
-	{"quit", ActionQuit},
-	{"viewshift", ActionViewShift},
-	{"togglecanvas", ActionCanvasToggle},
-	{"canvaspan", ActionCanvasPan},
-	{"tagshift", ActionTagShift},
-	{"movecenter", ActionMoveCenter},
-	{"view", ActionView},
-	{"toggleview", ActionToggleView},
-	{"tag", ActionTag},
-	{"toggletag", ActionToggleTag},
-	{"focusdir", ActionFocusDir},
-	{"swapdir", ActionSwapDir},
-	{"focusmon", ActionFocusMonitor},
-	{"setlayout", ActionSetLayout},
-	{"tagmon", ActionTagMonitor},
-	{"moveresize", ActionMoveResize},
-	{"chvt", ActionChvt},
-	{"resize", ActionResize},
-	{"mode", ActionMode},
-	{"move", ActionMove},
-	{"split", ActionSplit},
+	MONO_ACTION_LIST(MONO_ACTION_ENTRY)
 };
+#undef MONO_ACTION_ENTRY
 
 typedef struct {
 	const char *name;

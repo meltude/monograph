@@ -1,5 +1,5 @@
 #define _GNU_SOURCE
-#include "arg.h"
+#include "common/arg.h"
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,6 +34,8 @@ static int mflag;
 static int Mflag;
 static int fflag;
 static int jflag;
+static int events_flag;
+static uint32_t event_mask;
 static int requests_sent;
 
 static uint32_t occ, seltags, sel, urg;
@@ -427,6 +429,8 @@ wl_output_name(void *data, struct wl_output *output, const char *name)
 			zdwl_ipc_manager_v2_get_output(dwl_ipc_manager, output);
 		zdwl_ipc_output_v2_add_listener(dwl_ipc_output, &dwl_ipc_output_listener,
 				output_name && *output_name ? NULL : strdup(name));
+		if (events_flag && wl_proxy_get_version((struct wl_proxy *)dwl_ipc_output) >= 4)
+			zdwl_ipc_output_v2_set_events(dwl_ipc_output, event_mask);
 	}
 }
 
@@ -482,7 +486,7 @@ global_add(void *data, struct wl_registry *wl_registry,
 		wl_output_add_listener(o, &output_listener, tracked);
 	} else if (strcmp(interface, zdwl_ipc_manager_v2_interface.name) == 0) {
 		dwl_ipc_manager = wl_registry_bind(wl_registry, name,
-			&zdwl_ipc_manager_v2_interface, version < 3 ? version : 3);
+			&zdwl_ipc_manager_v2_interface, version < 4 ? version : 4);
 		zdwl_ipc_manager_v2_add_listener(dwl_ipc_manager, &dwl_ipc_listener, NULL);
 	}
 }
@@ -516,10 +520,54 @@ usage(int code)
 			"usage:"
 			"\t%1$s [-OTLPF]\n"
 			"\t%1$s [-o <output>] -s [-t <tags>] [-l <layout>] [-c <tags>]\n"
-			"\t%1$s [-o <output>] (-g | -w) [-FOotlcvmfM]\n"
-			"\t%1$s [-o <output>] (-g | -w) -j\n",
+			"\t%1$s [-o <output>] (-g | -w) [-FOotlcvmfM] [-e <events>]\n"
+			"\t%1$s [-o <output>] (-g | -w) -j [-e <events>]\n"
+			"\tevents: active,tags,layout,title,appid,fullscreen,floating,mode,all\n",
 			argv0);
 	exit(code);
+}
+
+static uint32_t
+parse_events(const char *spec)
+{
+	static const struct {
+		const char *name;
+		uint32_t    bit;
+	} names[] = {
+		{"active",     ZDWL_IPC_OUTPUT_V2_EVENT_ACTIVE},
+		{"tags",       ZDWL_IPC_OUTPUT_V2_EVENT_TAGS},
+		{"layout",     ZDWL_IPC_OUTPUT_V2_EVENT_LAYOUT},
+		{"title",      ZDWL_IPC_OUTPUT_V2_EVENT_TITLE},
+		{"appid",      ZDWL_IPC_OUTPUT_V2_EVENT_APPID},
+		{"fullscreen", ZDWL_IPC_OUTPUT_V2_EVENT_FULLSCREEN},
+		{"floating",   ZDWL_IPC_OUTPUT_V2_EVENT_FLOATING},
+		{"mode",       ZDWL_IPC_OUTPUT_V2_EVENT_MODE},
+	};
+	uint32_t mask = 0;
+	char *copy = strdup(spec), *saveptr = NULL, *tok;
+
+	if (!copy) die("out of memory");
+	for (tok = strtok_r(copy, ",", &saveptr); tok;
+			tok = strtok_r(NULL, ",", &saveptr)) {
+		size_t i;
+
+		if (!strcmp(tok, "all")) {
+			mask |= ZDWL_IPC_OUTPUT_V2_EVENT_ALL;
+			continue;
+		}
+		for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+			if (!strcmp(tok, names[i].name)) {
+				mask |= names[i].bit;
+				break;
+			}
+		}
+		if (i == sizeof(names) / sizeof(names[0]))
+			die("bad event '%s'", tok);
+	}
+	free(copy);
+	if (!mask)
+		die("empty event list");
+	return mask;
 }
 
 int
@@ -617,6 +665,20 @@ main(int argc, char *argv[])
 		if (mode & SET) usage(1);
 		mode |= GET;
 		break;
+	case 'e':
+		events_flag = 1;
+		if (mode & SET) usage(1);
+		event_mask = parse_events(EARGF(usage(1)));
+		/* Select matching text fields so the filtered stream still prints. */
+		if (event_mask & ZDWL_IPC_OUTPUT_V2_EVENT_ACTIVE) oflag = 1;
+		if (event_mask & ZDWL_IPC_OUTPUT_V2_EVENT_TAGS) tflag = 1;
+		if (event_mask & ZDWL_IPC_OUTPUT_V2_EVENT_LAYOUT) lflag = 1;
+		if (event_mask & (ZDWL_IPC_OUTPUT_V2_EVENT_TITLE
+				| ZDWL_IPC_OUTPUT_V2_EVENT_APPID)) cflag = 1;
+		if (event_mask & ZDWL_IPC_OUTPUT_V2_EVENT_FULLSCREEN) mflag = 1;
+		if (event_mask & ZDWL_IPC_OUTPUT_V2_EVENT_FLOATING) fflag = 1;
+		if (event_mask & ZDWL_IPC_OUTPUT_V2_EVENT_MODE) Mflag = 1;
+		break;
 	default:
 		fprintf(stderr, "%s: bad option: -%c\n", argv0, ARGC());
 		usage(1);
@@ -628,6 +690,8 @@ main(int argc, char *argv[])
 		fprintf(stderr, "\n");
 		usage(1);
 	}
+	if (events_flag && (mode & SET)) usage(1);
+	if (mode == NONE && events_flag) mode = GET;
 	if (mode == NONE) usage(1);
 	if (mode & GET && !(oflag || tflag || lflag || Oflag || Tflag || Lflag
 			|| Pflag || Fflag || cflag || vflag || mflag || fflag
@@ -656,7 +720,7 @@ main(int argc, char *argv[])
 	wl_display_dispatch(display);
 	wl_display_roundtrip(display);
 
-	if (!dwl_ipc_manager && (mode & SET || tflag || lflag || Tflag || Lflag || cflag || vflag || mflag || fflag))
+	if (!dwl_ipc_manager && (mode & SET || tflag || lflag || Tflag || Lflag || cflag || vflag || mflag || fflag || events_flag))
 		die("bad dwl-ipc protocol");
 
 	wl_display_roundtrip(display);

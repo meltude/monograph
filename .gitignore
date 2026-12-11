@@ -1,14 +1,8 @@
 /plans/
 
 /build/
-/tools/monoctl/build/
 *.o
-/monograph
-/tools/monoctl/monoctl
-/protocols/generated/*-protocol.c
-/protocols/generated/*-protocol.h
-/tools/monoctl/include/*-protocol.c
-/tools/monoctl/include/*-protocol.h
+/monoctl/monoctl
 
 *.log
 

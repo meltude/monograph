@@ -19,7 +19,7 @@ I would probably just submit raphi's patchset but I don't think that would be po
       reset.
   </description>
 
-  <interface name="zdwl_ipc_manager_v2" version="3">
+  <interface name="zdwl_ipc_manager_v2" version="4">
     <description summary="manage dwl state">
       This interface is exposed as a global in wl_registry.
 
@@ -60,7 +60,7 @@ I would probably just submit raphi's patchset but I don't think that would be po
     </event>
   </interface>
 
-  <interface name="zdwl_ipc_output_v2" version="3">
+  <interface name="zdwl_ipc_output_v2" version="4">
     <description summary="control dwl output">
       Observe and control a dwl output.
 
@@ -75,6 +75,18 @@ I would probably just submit raphi's patchset but I don't think that would be po
       <entry name="none" value="0" summary="no state"/>
       <entry name="active" value="1" summary="tag is active"/>
       <entry name="urgent" value="2" summary="tag has at least one urgent client"/>
+    </enum>
+
+    <enum name="event" since="4">
+      <entry name="active" value="1" summary="selected output changed"/>
+      <entry name="tags" value="2" summary="tag state changed"/>
+      <entry name="layout" value="4" summary="layout index or symbol changed"/>
+      <entry name="title" value="8" summary="focused client title changed"/>
+      <entry name="appid" value="16" summary="focused client appid changed"/>
+      <entry name="fullscreen" value="32" summary="fullscreen state changed"/>
+      <entry name="floating" value="64" summary="floating state changed"/>
+      <entry name="mode" value="128" summary="binding mode changed"/>
+      <entry name="all" value="4294967295" summary="every event"/>
     </enum>
 
     <request name="release" type="destructor">
@@ -185,5 +197,16 @@ I would probably just submit raphi's patchset but I don't think that would be po
       </description>
       <arg name="mode" type="string" summary="active mode name"/>
     </event>
+
+    <request name="set_events" since="4">
+      <description summary="select which events this output sends">
+        Limit subsequent events to the given bitmask. Omitting this request
+        keeps the default of all events. Narrow masks send the current state
+        for the selected groups once, then only changes. The all mask keeps
+        full-state frames for legacy clients.
+      </description>
+      <arg name="mask" type="uint" enum="event" summary="bitmask of events"/>
+    </request>
+
   </interface>
 </protocol>

@@ -32,7 +32,7 @@ make
 Build output stays in two directories:
 
 - `build/monograph`: compositor
-- `tools/monoctl/build/monoctl`: IPC command-line client
+- `build/monoctl/monoctl`: IPC command-line client
 
 For stripped release binaries with separate debug symbols, run `make release`.
 Install them with `sudo make install-release`. See [Performance](performance.md)
@@ -83,7 +83,7 @@ monograph requires a readable Lua configuration. Install the provided starter:
 
 ```sh
 mkdir -p ~/.config/monograph
-cp examples/config.lua ~/.config/monograph/config.lua
+cp config.lua ~/.config/monograph/config.lua
 ```
 
 When `XDG_CONFIG_HOME` is set, monograph reads
@@ -125,7 +125,7 @@ monograph [-v] [-d] [-s startup-command] [-c config-file]
 Example using a temporary configuration:
 
 ```sh
-./build/monograph -c ./examples/config.lua
+./build/monograph -c ./config.lua
 ```
 
 ## First Controls
