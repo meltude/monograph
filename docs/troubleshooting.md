@@ -204,6 +204,18 @@ pmap -x "$(pgrep -x monograph)"
 
 Use total RSS/PSS, not virtual total, when evaluating compositor memory use.
 
+## Titlebars or Tabs Are Missing
+
+- Check `appearance.titlebar` in the running config; save the file and hot
+  reload applies it.
+- Client-side-decorated X11 windows and CSD Wayland clients keep their own
+  decorations; Monograph does not add a second titlebar.
+- The tabbed layout always shows tabs. Switch with `monograph.action("setlayout", "1")`
+  or `monoctl -s -l '[T]'`.
+- Title text needs a valid Pango font description. If `appearance.font` names a
+  missing family, Pango falls back; check the compositor log for font errors.
+- Fullscreen and tabbed layouts intentionally hide per-window titlebars.
+
 ## Report a Bug
 
 Include:

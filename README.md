@@ -10,11 +10,13 @@ floating windows and fullscreen views remain available for everyone
 ## Features
 
 - Cursor-aware dwindle tiling and directional focus
+- Dwindle and tabbed layouts, with a clickable tab bar
+- Sway-style server-side titlebars rendered with Pango/Cairo
 - Splith/Splithw and resize mode from i3wm/swaywm
 - Split orientation (`vertical`/`horizontal`/`toggle`) for focused tile pairs
 - Move tiled windows across the tree or to adjacent outputs; float keeps size
 - Drag-to-rearrange tiles with edge placement preview
-- Dwindle tiling only (no infinite canvas mode)
+- Dwindle and tabbed tiling only (no infinite canvas mode)
 - Animations through scenefx: window open/close and layout moves
 - Floating, fullscreen, gaps, smart gaps, and double borders
 - Lua 5.4 configuration with callback-driven key bindings
@@ -30,7 +32,7 @@ floating windows and fullscreen views remain available for everyone
 ## Quick Start
 
 Required libraries include wlroots 0.20, scenefx 0.5, Wayland, libinput, xkbcommon, Lua 5.4,
-and XCB when XWayland is enabled. Full package details live in
+Cairo/Pango for titlebars, and XCB when XWayland is enabled. Full package details live in
 [Getting Started](docs/getting-started.md).
 
 ### Nix
@@ -134,9 +136,9 @@ monograph [-v] [-d] [-s startup-command] [-c config-file]
 ```text
 monograph/          compositor source
   config/           Lua VM, hot reload, bindings, compiled defaults
-  desktop/          canvas, XWayland, visuals, session-facing behavior
+  desktop/          canvas, titlebars/text, XWayland, visuals
   input/            seat, keyboard, pointer, cursor, drag
-  tree/             dwindle tree, clients, outputs, workspaces
+  tree/             dwindle/tabbed layout, clients, outputs, workspaces
   commands/         monograph.action() dispatch
   main.c            translation unit and server setup
   server.c          lifecycle teardown and signals

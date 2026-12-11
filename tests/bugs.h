@@ -969,6 +969,91 @@ static void bug_tiledrag_size(void)
 	fixture_finish(&f);
 }
 
+static void
+bug_titlebar_geometry(void)
+{
+	Fixture f;
+	struct wlr_box content = {0, 0, 492, 372};
+
+	cfg.appearance.titlebar = true;
+	cfg.appearance.titlebar_height = 24;
+	fixture_init(&f);
+	f.m.lt[0] = f.m.lt[1] = &layouts[0];
+	client_update_borders(&f.c);
+	assert(f.c.tb == 24);
+	assert(f.c.bw == f.c.ibw + f.c.obw);
+	titlebar_create(&f.c);
+	assert(f.c.titlebar && f.c.titlebar_bg && f.c.titlebar_text);
+	assert(f.c.titlebar->node.enabled);
+
+	client_place(&f.c, 500, 400, &content);
+	assert(f.c.scene_surface->node.y == (int)f.c.bw + f.c.tb);
+	assert(f.c.titlebar->node.x == (int)f.c.bw);
+
+	/* Turning titlebars off returns the space to the client. */
+	cfg.appearance.titlebar = false;
+	client_update_borders(&f.c);
+	assert(f.c.tb == 0);
+	assert(!f.c.titlebar->node.enabled);
+
+	cfg.appearance.titlebar_height = 24;
+	fixture_finish(&f);
+	cfg.appearance.titlebar = false;
+}
+
+static void
+bug_tabbed_layout(void)
+{
+	Fixture f;
+	Client extra = {
+		.mon = &f.m,
+		.tags = 1,
+		.surface.xdg = &f.xdg,
+	};
+	int tab_h = 24;
+
+	cfg.appearance.titlebar = true;
+	cfg.appearance.titlebar_height = tab_h;
+	cfg.animations.enabled = false;
+	fixture_init(&f);
+	extra.mon = &f.m;
+	f.output.enabled = true;
+	f.m.lt[0] = f.m.lt[1] = &layouts[1];
+	f.m.tabbar = wlr_scene_tree_create(layers[LyrTile]);
+	wl_list_init(&f.m.tabs);
+	wl_list_insert(&clients, &extra.link);
+
+	arrange(&f.m);
+	assert(f.m.tabbar->node.enabled);
+	assert(wl_list_length(&f.m.tabs) == 2);
+	assert(f.c.geom.y == f.m.w.y + tab_h);
+	assert(f.c.geom.height == f.m.w.height - tab_h);
+	assert(f.c.scene->node.enabled);
+
+	/* Focusing another tab shows only that client and refreshes colors. */
+	wl_list_remove(&f.c.flink);
+	wl_list_insert(&fstack, &extra.flink);
+	tabbed_focus_changed(&f.m);
+	assert(!f.c.scene->node.enabled);
+	assert(wl_list_length(&f.m.tabs) == 2);
+
+	wl_list_remove(&extra.flink);
+	wl_list_insert(&fstack, &f.c.flink);
+
+	/* Switching back restores every tiled window and hides the tab bar. */
+	f.m.lt[0] = f.m.lt[1] = &layouts[0];
+	arrange(&f.m);
+	assert(!f.m.tabbar->node.enabled);
+	assert(wl_list_empty(&f.m.tabs));
+
+	wl_list_remove(&extra.link);
+	wlr_scene_node_destroy(&f.m.tabbar->node);
+	f.m.tabbar = NULL;
+	cfg.animations.enabled = true;
+	fixture_finish(&f);
+	cfg.appearance.titlebar = false;
+}
+
 static void bug_regressions(void)
 {
 	int saved_stdout = dup(STDOUT_FILENO);
@@ -986,6 +1071,8 @@ static void bug_regressions(void)
 	bug_split_command();
 	bug_floating_size();
 	bug_tiledrag_size();
+	bug_titlebar_geometry();
+	bug_tabbed_layout();
 	bug_human_status();
 	bug_hit_testing();
 	bug_pointer_constraints();

@@ -1,5 +1,6 @@
 static void dwindle(Monitor *m);
 
 static const Layout layouts[] = {
-    {"[T]", dwindle},
+	{"[D]", dwindle},
+	{"[T]", tabbed},
 };

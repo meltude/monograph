@@ -149,8 +149,8 @@ configurex11(struct wl_listener *listener, void *data)
 		if (canvas_active(c))
 			canvas_restore(c);
 		resize(c, (struct wlr_box){.x = event->x - c->bw,
-				.y = event->y - c->bw, .width = event->width + c->bw * 2,
-				.height = event->height + c->bw * 2}, 0);
+				.y = event->y - c->bw - c->tb, .width = event->width + c->bw * 2,
+				.height = event->height + c->bw * 2 + c->tb}, 0);
 		if (canvas_active(c)) {
 			c->world_x = c->geom.x;
 			c->world_y = c->geom.y;
@@ -309,6 +309,9 @@ setclassx11(struct wl_listener *listener, void *data)
 	Client *c = wl_container_of(listener, c, set_class);
 
 	x11_update_float_type(c);
+	titlebar_update_title(c);
+	if (c->mon)
+		tabbar_refresh(c->mon);
 	printstatus();
 }
 

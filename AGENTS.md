@@ -31,24 +31,28 @@ nix develop -c make check
 - XWayland is compiled in via `XWAYLAND`/`XLIBS` in `Makefile` (the old
   `config.mk` was inlined). Comment both out to build without it.
 - `Makefile` pins `scenefx-0.5` and `wlroots-0.20`; the compositor is GL-only
-  through scenefx (no pixman renderer path).
+  through scenefx (no pixman renderer path). Titlebars need `pangocairo`,
+  `cairo`, `pango`, and `libdrm` development headers.
 
 ## Code layout gotchas
 
 - `monograph/main.c` is one translation unit. It `#include`s the implementation
   headers `include/mono/{client,ext,animation}.h`, the IPC server
   `monograph/ipc-server.c`, and the domain units
-  `monograph/{tree/dwindle,tree/window,tree/output,desktop/canvas,input/input,status,commands/actions,desktop/xwayland,server}.c`.
+  `monograph/{tree/dwindle,tree/tabbed,tree/window,tree/output,desktop/canvas,desktop/text,desktop/titlebar,input/input,status,commands/actions,desktop/xwayland,server}.c`.
   Those `.c` files are included, not compiled separately; the Makefile only
   compiles `monograph/main.c`, `common/util.c`, `monograph/config/parser.c`,
   `monograph/tree/workspace.c`, and generated protocol C. The `main.o` rule
   lists every included `.c` as a dependency.
 - Domain ownership: `tree/window.c` clients/focus/tags/fullscreen,
   `tree/output.c` monitors/layers/backdrop/output management/session lock,
-  `input/input.c` keyboard/pointer/seat/cursor/drag, `tree/dwindle.c` tile tree,
-  `desktop/canvas.c` canvas transforms, `commands/actions.c` action dispatch,
-  `status.c` bar/IPC status, `desktop/xwayland.c` X11 integration,
-  `server.c` lifecycle teardown and signals, `ipc-server.c` the IPC global.
+  `input/input.c` keyboard/pointer/seat/cursor/drag, `tree/dwindle.c` tile tree
+  and split helpers, `tree/tabbed.c` tabbed layout and tab focus order,
+  `desktop/canvas.c` canvas transforms, `desktop/text.c` Cairo/Pango text
+  buffers, `desktop/titlebar.c` per-window titlebars and the monitor tab bar,
+  `commands/actions.c` action dispatch, `status.c` bar/IPC status,
+  `desktop/xwayland.c` X11 integration, `server.c` lifecycle teardown and
+  signals, `ipc-server.c` the IPC global.
 - XWayland (`xwayland.c`): `_NET_WM_WINDOW_TYPE` atoms are interned once by
   `xwaylandready()` and matched with `mono_xwayland_atom_is()`; the atom table
   lives in `include/mono/xwayland.h`. Do not go back to
@@ -101,15 +105,31 @@ nix develop -c make check
   state; `monoctl -e` selects the event mask; `monoctl -M` prints the text mode
   line. Guard older versions with `>= 2`, `>= 3`, and `>= 4` checks as
   appropriate.
+- Layouts: `monograph/config/defaults.h` registers dwindle (`[D]`, index 0)
+  and tabbed (`[T]`, index 1). `tree/tabbed.c` reuses the dwindle tree for tab
+  membership/order, stacks all tiled clients in one client area, hides
+  non-focused tabs, and drives the per-monitor `tabbar` scene tree.
+  `focusdir` left/right/up/down walks tab order in tabbed mode. Switching back
+  to dwindle restores scene visibility. `monitor_update_titlebars()` runs on
+  layout changes so per-window titlebars disappear in tabbed mode.
+- Titlebars: `Client.tb` is the titlebar height (0 for fullscreen, CSD,
+  unmanaged, or tabbed layout). `client_update_borders()` owns it;
+  `client_place()` positions the surface below it and calls
+  `titlebar_arrange()`. `desktop/text.c` renders Pango/Cairo text into
+  wlr_scene buffers; output scale changes re-render. `titlebar_refresh()` tracks
+  focus/urgent/opacity colors. Tab trees carry the client pointer in
+  `node.data`, so `xytonode()`/`buttonpress()` focus a tab on click.
+- When changing titlebar geometry, subtract `c->tb` from content height in
+  `resize()`/`client_render()` and keep `render_tb` in the render cache key.
 - Lua actions added: `resize` (`grow`/`shrink`/`set`, axes, `px`/`ppt`),
   `move` (`left|right|up|down [amount] [px]`, `center`, `workspace <mask>`,
   `output <dir>`), `split` (`horizontal`/`vertical`/`toggle`), and `mode`.
   `split` reorients the focused tile's dwindle parent and pins the pair so the
   next window opened next to it uses that orientation; resize and edge-drop
   pinning do not affect insertion. A tuned `split_ratio` is preserved when the
-  axis flips. There is no tabbed or stacked layout and `split none` is
-  intentionally unsupported. The example config binds `logo+r` to an active
-  resize mode with `h/j/k/l` and arrow keys.
+  axis flips. Stacked layout and `split none` are intentionally unsupported.
+  The example config binds `logo+r` to an active resize mode with `h/j/k/l`
+  and arrow keys, `logo+d` for dwindle, and `logo+w` for tabbed.
 - Tests include source directly: `tests/animation.c` includes
   `../monograph/main.c`, and `tests/parser.c` includes
   `../monograph/config/parser.c`. Keep symbols static or add stubs (for example
@@ -117,7 +137,7 @@ nix develop -c make check
   included units are visible to tests; keep fixtures balanced with
   `fixture_finish()` (it frees every monitor dwindle root) and clean
   ext-workspace state when using `ext_workspace_manager`.
-- `tests/parser.c` hard-codes counts from `config.lua` (currently 79
+- `tests/parser.c` hard-codes counts from `config.lua` (currently 81
   keybinds, 3 buttons, `gaps == 0`, `xkb_layout == "us"`). Update the test when
   editing the example config. The example includes an active `resize` modal
   mode (`logo+r`, `h/j/k/l`, arrow keys, `Return`/`Escape`), active split

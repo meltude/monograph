@@ -90,7 +90,8 @@ Use a fresh build directory or `make clean` when changing compiler flags.
 - Builds/tests with XWayland disabled pass.
 - `make sanitize` runs the animation/tree, parser/hot-reload, and IPC client
   suites under AddressSanitizer and UndefinedBehaviorSanitizer with leak
-  detection enabled. Tests free their fixtures so the run is clean.
+  detection enabled. Tests free their fixtures so the run is clean; global
+  fontconfig/Pango caches are suppressed in `tests/lsan.supp`.
 - A temporary staged release installation preserves binary contents and debug
   symbol output.
 

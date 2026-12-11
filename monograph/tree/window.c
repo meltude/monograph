@@ -10,7 +10,7 @@ applybounds(Client *c, struct wlr_box *bbox)
 {
 	/* set minimum possible */
 	c->geom.width = MAX(1 + 2 * (int)c->bw, c->geom.width);
-	c->geom.height = MAX(1 + 2 * (int)c->bw, c->geom.height);
+	c->geom.height = MAX(1 + 2 * (int)c->bw + c->tb, c->geom.height);
 
 	if (c->geom.x >= bbox->x + bbox->width)
 		c->geom.x = bbox->x + bbox->width - c->geom.width;
@@ -155,9 +155,7 @@ createnotify(struct wl_listener *listener, void *data)
 	/* Allocate a Client for this surface */
 	c = toplevel->base->data = ecalloc(1, sizeof(*c));
 	c->surface.xdg = toplevel->base;
-	c->ibw = cfg.appearance.inner_border_px;
-	c->obw = cfg.appearance.outer_border_px;
-	c->bw  = c->ibw + c->obw;
+	client_update_borders(c);
 
 	LISTEN(&toplevel->base->surface->events.commit, &c->commit, commitnotify);
 	LISTEN(&toplevel->base->surface->events.map, &c->map, mapnotify);
@@ -301,6 +299,9 @@ focusclient(Client *c, int lift)
 		return;
 	}
 
+	if (c->mon && monitor_tabbed(c->mon))
+		tabbed_focus_changed(c->mon);
+
 	/* Change cursor surface */
 	motionnotify(0, NULL, 0, 0, 0, 0);
 
@@ -351,6 +352,13 @@ focusdir(const Arg *arg)
 
 	if (!sel || (sel->isfullscreen && !client_has_children(sel)))
 		return;
+
+	if (monitor_tabbed(selmon)) {
+		int dir = (arg->i == WLR_DIRECTION_LEFT || arg->i == WLR_DIRECTION_UP)
+				? -1 : 1;
+		tabbed_focus_step(selmon, dir);
+		return;
+	}
 
 	client_center(sel, &sx, &sy);
 
@@ -423,11 +431,10 @@ mapnotify(struct wl_listener *listener, void *data)
 	int i;
 
 #ifdef XWAYLAND
-	if (client_is_x11(c)) {
+	if (client_is_x11(c))
 		c->x11_unmanaged = c->surface.xwayland->override_redirect;
-		client_update_borders(c);
-	}
 #endif
+	client_update_borders(c);
 
 	/* Create scene tree for this client and its border */
 	c->scene = client_surface(c)->data = wlr_scene_tree_create(layers[LyrTile]);
@@ -468,14 +475,15 @@ mapnotify(struct wl_listener *listener, void *data)
 				c->isurgent ? cfg.appearance.outer_urgent_color : cfg.appearance.outer_border_color);
 		c->outer_border[i]->node.data = c;
 	}
+	titlebar_create(c);
 	client_set_border_color(c,
 			c->isurgent ? cfg.appearance.inner_urgent_color : cfg.appearance.inner_border_color,
 			c->isurgent ? cfg.appearance.outer_urgent_color : cfg.appearance.outer_border_color);
 
-	/* Initialize client geometry with room for border */
+	/* Initialize client geometry with room for border and titlebar */
 	client_set_tiled(c, WLR_EDGE_TOP | WLR_EDGE_BOTTOM | WLR_EDGE_LEFT | WLR_EDGE_RIGHT);
 	c->geom.width += 2 * c->bw;
-	c->geom.height += 2 * c->bw;
+	c->geom.height += 2 * c->bw + c->tb;
 
 	/* Insert this client into client lists. */
 	wl_list_insert(&clients, &c->link);
@@ -579,7 +587,7 @@ resize(Client *c, struct wlr_box geo, int interact)
 
 	/* this is a no-op if size hasn't changed */
 	c->resize = client_set_size(c, c->geom.width - 2 * c->bw,
-			c->geom.height - 2 * c->bw);
+			MAX(1, c->geom.height - 2 * (int)c->bw - c->tb));
 	client_render(c);
 }
 
@@ -650,7 +658,7 @@ resize_floating_client(Client *c, uint32_t axis, int amount, int unit)
 {
 	struct wlr_box box = c->geom;
 	int min_width = 1 + 2 * (int)c->bw;
-	int min_height = min_width;
+	int min_height = min_width + c->tb;
 	int dx = 0, dy = 0;
 
 	if (unit == ResizeUnitPpt) {
@@ -901,6 +909,22 @@ setlayout(const Arg *arg)
 		selmon->sellt ^= 1;
 	}
 	snprintf(selmon->ltsymbol, sizeof(selmon->ltsymbol), "%s", selmon->lt[selmon->sellt]->symbol);
+	monitor_update_titlebars(selmon);
+	if (selmon->lt[selmon->sellt]->arrange == tabbed) {
+		Client *f = focustop(selmon);
+
+		if (!f || f->isfloating || f->isfullscreen) {
+			DwindleNode **root = &selmon->dwindle_root[current_tag_idx(selmon)];
+			DwindleNode *leaf = dwindle_first_leaf(*root);
+
+			for (; leaf; leaf = dwindle_next_leaf(leaf))
+				if (leaf->client && VISIBLEON(leaf->client, selmon)
+						&& !leaf->client->isfloating)
+					break;
+			if (leaf && leaf->client)
+				focusclient(leaf->client, 1);
+		}
+	}
 	arrange(selmon);
 	printstatus();
 }
@@ -1013,6 +1037,12 @@ swapdir(const Arg *arg)
 
 	if (!sel || sel->isfloating || sel->isfullscreen)
 		return 0;
+
+	if (monitor_tabbed(selmon)) {
+		int dir = (arg->i == WLR_DIRECTION_LEFT || arg->i == WLR_DIRECTION_UP)
+				? -1 : 1;
+		return tabbed_swap_step(selmon, dir);
+	}
 
 	client_center(sel, &sx, &sy);
 
@@ -1174,6 +1204,9 @@ unmapnotify(struct wl_listener *listener, void *data)
 	wl_list_remove(&c->new_subsurface.link);
 	canvas_clear(c);
 	wlr_scene_node_destroy(&c->scene->node);
+	c->titlebar = NULL;
+	c->titlebar_bg = NULL;
+	c->titlebar_text = NULL;
 	printstatus();
 	motionnotify(0, NULL, 0, 0, 0, 0);
 }
@@ -1183,6 +1216,10 @@ void
 updatetitle(struct wl_listener *listener, void *data)
 {
 	Client *c = wl_container_of(listener, c, set_title);
+
+	titlebar_update_title(c);
+	if (c->mon)
+		tabbar_refresh(c->mon);
 	if (c == focustop(c->mon))
 		printstatus();
 }
@@ -1200,9 +1237,12 @@ urgent(struct wl_listener *listener, void *data)
 	c->isurgent = 1;
 	printstatus();
 
-	if (!client_is_unmanaged(c) && client_surface(c) && client_surface(c)->mapped)
+	if (!client_is_unmanaged(c) && client_surface(c) && client_surface(c)->mapped) {
 		client_set_border_color(c, cfg.appearance.inner_urgent_color,
 				cfg.appearance.outer_urgent_color);
+		if (c->mon)
+			tabbar_refresh(c->mon);
+	}
 }
 
 

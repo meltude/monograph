@@ -180,8 +180,9 @@ client_place(Client *c, int w, int h, const struct wlr_box *content)
 {
 	unsigned int ib = c->ibw, ob = c->obw;
 	struct wlr_box clip;
+	int top = (int)c->bw + c->tb;
 
-	wlr_scene_node_set_position(&c->scene_surface->node, c->bw, c->bw);
+	wlr_scene_node_set_position(&c->scene_surface->node, c->bw, top);
 
 	wlr_scene_rect_set_size(c->inner_border[0], MAX(1, w - 2 * (int)ob), (int)ib);
 	wlr_scene_node_set_position(&c->inner_border[0]->node, ob, ob);
@@ -206,6 +207,7 @@ client_place(Client *c, int w, int h, const struct wlr_box *content)
 	clip.width = content->width;
 	clip.height = content->height;
 	wlr_scene_subsurface_tree_set_clip(&c->scene_surface->node, &clip);
+	titlebar_arrange(c, w, h);
 }
 
 static void
@@ -259,9 +261,9 @@ client_render(Client *c)
 	if (content.width <= 0)
 		content.width = MAX(1, box.width - 2 * (int)c->bw);
 	if (content.height <= 0)
-		content.height = MAX(1, box.height - 2 * (int)c->bw);
+		content.height = MAX(1, box.height - 2 * (int)c->bw - c->tb);
 	c->content_scale_x = (double)MAX(1, box.width - 2 * (int)c->bw) / content.width;
-	c->content_scale_y = (double)MAX(1, box.height - 2 * (int)c->bw) / content.height;
+	c->content_scale_y = (double)MAX(1, box.height - 2 * (int)c->bw - c->tb) / content.height;
 	c->rendered = (struct wlr_box){box.x, box.y,
 			MAX(1, (int)round(box.width * scale)), MAX(1, (int)round(box.height * scale))};
 	x = box.x;
@@ -299,7 +301,8 @@ client_render(Client *c)
 	if (c->render_valid && !c->canvas_refresh && !c->slide_start && !c->canvas_clipped
 			&& c->render_native.width == box.width && c->render_native.height == box.height
 			&& wlr_box_equal(&c->render_content, &content)
-			&& c->render_ibw == c->ibw && c->render_obw == c->obw) {
+			&& c->render_ibw == c->ibw && c->render_obw == c->obw
+			&& c->render_tb == c->tb) {
 		wlr_scene_node_set_position(&c->scene->node, x, y);
 		if (c->render_scale != scale) {
 			if (scale != 1.0 || c->content_scale_x != 1.0 || c->content_scale_y != 1.0)
@@ -327,6 +330,7 @@ client_render(Client *c)
 	c->render_scale = scale;
 	c->render_ibw = c->ibw;
 	c->render_obw = c->obw;
+	c->render_tb = c->tb;
 	c->render_valid = 1;
 	client_set_opacity(c, opacity);
 }

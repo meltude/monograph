@@ -159,8 +159,9 @@ arrange(Monitor *m)
 
 	wl_list_for_each(c, &clients, link) {
 		if (c->mon == m) {
-			wlr_scene_node_set_enabled(&c->scene->node, VISIBLEON(c, m) || c->leaving);
-      client_set_suspended(c, !(VISIBLEON(c, m)));
+			if (c->scene)
+				wlr_scene_node_set_enabled(&c->scene->node, VISIBLEON(c, m) || c->leaving);
+			client_set_suspended(c, !(VISIBLEON(c, m)));
 		}
 	}
 	wl_list_for_each(c, &clients, link) {
@@ -177,10 +178,13 @@ arrange(Monitor *m)
 
 	snprintf(m->ltsymbol, sizeof(m->ltsymbol), "%s", m->lt[m->sellt]->symbol);
 
+	if (!monitor_tabbed(m))
+		tabbar_hide(m);
+
 	/* We move all clients (except fullscreen and unmanaged) to LyrTile while
 	 * in floating layout to avoid "real" floating clients be always on top */
 	wl_list_for_each(c, &clients, link) {
-		if (c->mon != m || c->scene->node.parent == layers[LyrFS])
+		if (c->mon != m || !c->scene || c->scene->node.parent == layers[LyrFS])
 			continue;
 
 		wlr_scene_node_reparent(&c->scene->node,
@@ -321,6 +325,9 @@ cleanupmon(struct wl_listener *listener, void *data)
 		dwindle_free_tree(m->dwindle_root[i]);
 		m->dwindle_root[i] = NULL;
 	}
+	tabbar_clear(m);
+	if (m->tabbar)
+		wlr_scene_node_destroy(&m->tabbar->node);
 	wlr_scene_node_destroy(&m->fullscreen_bg->node);
 	free(m);
 }
@@ -550,6 +557,7 @@ createmon(struct wl_listener *listener, void *data)
 	wlr_output_state_finish(&state);
 
 	wl_list_insert(&mons, &m->link);
+	wl_list_init(&m->tabs);
 	ext_workspace_createmon(m);
 	printstatus();
 
@@ -565,6 +573,9 @@ createmon(struct wl_listener *listener, void *data)
 	/* updatemons() will resize and set correct position */
 	m->fullscreen_bg = wlr_scene_rect_create(layers[LyrFS], 0, 0, cfg.appearance.fullscreen_bg);
 	wlr_scene_node_set_enabled(&m->fullscreen_bg->node, 0);
+
+	m->tabbar = wlr_scene_tree_create(layers[LyrTile]);
+	wlr_scene_node_set_enabled(&m->tabbar->node, 0);
 
 	/* Adds this to the output layout in the order it was configured.
 	 *

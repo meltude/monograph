@@ -29,7 +29,7 @@ XLIBS = xcb xcb-icccm
 # lua
 LUA_PKG = lua5.4
 
-PKGS      = scenefx-0.5 wayland-server pixman-1 xkbcommon libinput $(LUA_PKG) $(XLIBS)
+PKGS      = scenefx-0.5 wayland-server pixman-1 xkbcommon libinput $(LUA_PKG) pangocairo libdrm $(XLIBS)
 
 # Requires C11: _Alignas and anonymous unions in wlroots headers.
 CC = cc
@@ -105,7 +105,8 @@ check: $(MONO_BUILD)/test-animation $(MONO_BUILD)/test-parser $(MONO_BUILD)/test
 
 sanitize:
 	$(MAKE) clean
-	$(MAKE) CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
+	LSAN_OPTIONS=suppressions=$(CURDIR)/tests/lsan.supp \
+		$(MAKE) CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
 		LDFLAGS="-fsanitize=address,undefined" check
 
 $(MONO_BUILD)/test-animation: tests/animation.c tests/bugs.h $(SMSG_BUILD)/dwl-ipc-unstable-v2-protocol.h $(MONO_BUILD)/monograph
@@ -131,6 +132,7 @@ $(MONO_BUILD)/monograph: $(MONO_BUILD)/main.o $(MONO_BUILD)/util.o \
 
 $(MONO_BUILD)/main.o: monograph/main.c monograph/server.c monograph/ipc-server.c \
 	monograph/tree/dwindle.c monograph/desktop/canvas.c monograph/tree/window.c \
+	monograph/desktop/text.c monograph/desktop/titlebar.c monograph/tree/tabbed.c \
 	monograph/tree/output.c monograph/input/input.c monograph/status.c \
 	monograph/commands/actions.c monograph/desktop/xwayland.c \
 	include/mono/client.h include/common/util.h monograph/config/defaults.h \

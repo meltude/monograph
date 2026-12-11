@@ -74,6 +74,9 @@
             libxkbcommon
             libinput
             lua5_4
+            cairo
+            pango
+            libdrm
             libxcb
             libxcb-wm
           ];

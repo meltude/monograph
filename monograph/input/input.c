@@ -39,6 +39,7 @@ buttonpress(struct wl_listener *listener, void *data)
 	struct wlr_keyboard *keyboard;
 	uint32_t mods;
 	Client *c;
+	struct wlr_surface *surface = NULL;
 
 	wlr_idle_notifier_v1_notify_activity(idle_notifier, seat);
 
@@ -54,9 +55,13 @@ buttonpress(struct wl_listener *listener, void *data)
 			break;
 
 		/* Change focus if the button was _pressed_ over a client */
-		xytonode(cursor->x, cursor->y, NULL, &c, NULL, NULL, NULL);
+		decoration_press = 0;
+		xytonode(cursor->x, cursor->y, &surface, &c, NULL, NULL, NULL);
 		if (c && (!client_is_unmanaged(c) || client_wants_focus(c)))
 			focusclient(c, 1);
+		/* A titlebar or tab has no surface of its own. Consume the click so
+		 * it does not get forwarded to the newly focused client. */
+		decoration_press = c && !surface && !client_is_unmanaged(c);
 
 		keyboard = wlr_seat_get_keyboard(seat);
 		mods = keyboard ? wlr_keyboard_get_modifiers(keyboard) : 0;
@@ -67,6 +72,12 @@ buttonpress(struct wl_listener *listener, void *data)
 				dispatch_action(b->command->action, b->command->args, b->command->nargs);
 				return;
 			}
+		}
+		/* Dragging a titlebar or tab moves the window, like Sway. A plain
+		 * click still only focuses because no motion follows. */
+		if (decoration_press && event->button == BTN_LEFT) {
+			moveresize(&(Arg){.ui = CurMove});
+			return;
 		}
 		break;
 	case WL_POINTER_BUTTON_STATE_RELEASED:
@@ -142,6 +153,11 @@ buttonpress(struct wl_listener *listener, void *data)
 	}
 	/* If the event wasn't handled by the compositor, notify the client with
 	 * pointer focus that a button press has occurred */
+	if (decoration_press) {
+		if (event->state == WL_POINTER_BUTTON_STATE_RELEASED)
+			decoration_press = 0;
+		return;
+	}
 	wlr_seat_pointer_notify_button(seat,
 			event->time_msec, event->button, event->state);
 }

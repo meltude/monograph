@@ -78,7 +78,7 @@ monoctl -g -j | jq -r '.mode'
 Example object:
 
 ```json
-{"output":"eDP-1","active":1,"mode":"resize","layout":"[T]","title":"foot","appid":"foot","fullscreen":0,"floating":0,"tags":[{"index":0,"state":1,"clients":1,"focused":1}]}
+{"output":"eDP-1","active":1,"mode":"resize","layout":"[D]","title":"foot","appid":"foot","fullscreen":0,"floating":0,"tags":[{"index":0,"state":1,"clients":1,"focused":1}]}
 ```
 
 ## Watch Changes
@@ -129,11 +129,14 @@ done
 
 ## Change Layout
 
-Monograph currently has one compiled layout, dwindle (`[T]`).
+Monograph has two compiled layouts: dwindle (`[D]`, index `0`) and tabbed
+(`[T]`, index `1`).
 
 ```sh
+monoctl -s -l '[D]'
 monoctl -s -l '[T]'
 monoctl -s -l 0
+monoctl -s -l 1
 ```
 
 Target one output:
@@ -197,7 +200,7 @@ Most runtime lines begin with output name:
 
 ```text
 HDMI-A-1 selmon 1
-HDMI-A-1 layout [T]
+HDMI-A-1 layout [D]
 HDMI-A-1 title Terminal
 HDMI-A-1 appid foot
 ```

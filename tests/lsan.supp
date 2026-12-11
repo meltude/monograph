@@ -1,0 +1,10 @@
+# Font configuration and Pango keep process-global caches for font lookup.
+# They are intentionally not torn down by applications, so do not report them
+# as leaks from the compositor's own objects.
+leak:libfontconfig
+leak:libpango
+leak:libpangoft2
+leak:libpangocairo
+leak:libglib-2.0
+leak:libgobject-2.0
+leak:libharfbuzz

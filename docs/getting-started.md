@@ -16,6 +16,8 @@ monograph currently targets Linux and wlroots 0.20. Required packages:
 - `pixman`
 - `xkbcommon`
 - `lua5.4`
+- `cairo`, `pango`, and `pangocairo` for titlebar and tab text
+- `libdrm` development headers
 - `xcb` and `xcb-icccm` when XWayland support is enabled
 
 Distribution package names vary. Development headers may be separate packages

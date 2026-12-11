@@ -12,6 +12,9 @@
 , libxkbcommon
 , libinput
 , lua5_4
+, cairo
+, pango
+, libdrm
 , libxcb
 , libxcb-wm
 , src
@@ -39,6 +42,9 @@ stdenv.mkDerivation rec {
     libxkbcommon
     libinput
     lua5_4
+    cairo
+    pango
+    libdrm
     libxcb
     libxcb-wm
   ];

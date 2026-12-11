@@ -198,8 +198,9 @@ monograph.bind("logo+ctrl+j", monograph.resize("grow", "height", 10, "ppt"))
 
 ### `split`
 
-Change the dwindle split orientation of the focused tile's parent. This does
-not enable tabbed or other layouts; the monitor still uses dwindle.
+Change the dwindle split orientation of the focused tile's parent. This edits
+the dwindle tree; it does not switch the monitor into tabbed layout. Use
+`setlayout` for that.
 
 ```lua
 monograph.action("split", "horizontal")
@@ -210,8 +211,7 @@ monograph.action("split", "toggle")
 - `horizontal` / `h`: put the focused tile and its sibling side by side.
 - `vertical` / `v`: stack them.
 - `toggle` / `t`: flip the current orientation.
-- `none` / `n`: rejected with an error; dwindle has no tabbed or flattened
-  split.
+- `none` / `n`: rejected with an error; dwindle has no flattened split.
 
 The split ratio (set by resize mode or pointer resize) is preserved when the
 axis flips, so switching a tuned pair between horizontal and vertical does not
@@ -235,15 +235,18 @@ monograph.action("togglegaps")
 
 ### `setlayout`
 
-Select layout by zero-based compiled layout index. Monograph currently has a
-single compiled layout, dwindle (`"[T]"`, index `0`).
+Select layout by zero-based compiled layout index. Monograph has dwindle
+(`"[D]"`, index `0`) and tabbed (`"[T]"`, index `1`).
 
 ```lua
-monograph.action("setlayout", "0")
+monograph.action("setlayout", "0") -- dwindle
+monograph.action("setlayout", "1") -- tabbed
 ```
 
 Omitting the index toggles between the selected monitor's two remembered layout
-slots. Both slots currently point at dwindle.
+slots. In tabbed mode all tiled windows share one frame; the tab bar shows their
+titles, clicking a tab focuses it, and horizontal/vertical focus moves through
+the tab order. Switching back to dwindle restores the tree.
 
 ### `focusdir`
 
@@ -255,6 +258,9 @@ monograph.action("focusdir", "right")
 monograph.action("focusdir", "up")
 monograph.action("focusdir", "down")
 ```
+
+In tabbed layout, left/up move to the previous tab and right/down to the next
+tab. `swap` reorders tabs when the monitor is tabbed.
 
 ### `swapdir`
 

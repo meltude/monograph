@@ -26,6 +26,9 @@ typedef struct {
 	unsigned int outer_border_px;
 	unsigned int gaps;
 	bool         smart_gaps;
+	bool         titlebar;
+	unsigned int titlebar_height;
+	char         font[CFG_MAX_STRLEN];
 	float        inner_border_color[4];
 	float        outer_border_color[4];
 	float        inner_focus_color[4];
@@ -34,6 +37,10 @@ typedef struct {
 	float        outer_urgent_color[4];
 	float        root_color[4];
 	float        fullscreen_bg[4];
+	float        titlebar_bg[4];
+	float        titlebar_fg[4];
+	float        titlebar_focus_bg[4];
+	float        titlebar_focus_fg[4];
 } CfgAppearance;
 
 typedef struct {

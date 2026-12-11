@@ -301,10 +301,15 @@ client_update_borders(Client *c)
 {
 	int border = !c->isfullscreen && !client_is_unmanaged(c)
 			&& !client_is_csd(c);
+	int titlebar = cfg.appearance.titlebar && border
+			&& !monitor_tabbed(c->mon);
 
 	c->ibw = border ? cfg.appearance.inner_border_px : 0;
 	c->obw = border ? cfg.appearance.outer_border_px : 0;
 	c->bw = c->ibw + c->obw;
+	c->tb = titlebar ? (int)cfg.appearance.titlebar_height : 0;
+	if (c->titlebar)
+		wlr_scene_node_set_enabled(&c->titlebar->node, c->tb > 0);
 }
 
 static inline void
@@ -348,6 +353,7 @@ client_set_border_color(Client *c, const float inner[static 4], const float oute
 	wlr_scene_rect_set_color(c->inner_border[i], in);
 	wlr_scene_rect_set_color(c->outer_border[i], out);
     }
+    titlebar_refresh(c);
 }
 
 static inline void
@@ -375,7 +381,7 @@ client_set_size(Client *c, uint32_t width, uint32_t height)
 #ifdef XWAYLAND
 	if (client_is_x11(c)) {
 		wlr_xwayland_surface_configure(c->surface.xwayland,
-				c->geom.x + c->bw, c->geom.y + c->bw, width, height);
+				c->geom.x + c->bw, c->geom.y + c->bw + c->tb, width, height);
 		return 0;
 	}
 #endif

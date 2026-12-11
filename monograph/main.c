@@ -3,6 +3,9 @@
 #include <limits.h>
 #include <libinput.h>
 #include <linux/input-event-codes.h>
+#include <drm_fourcc.h>
+#include <cairo.h>
+#include <pango/pangocairo.h>
 #include <math.h>
 #include <signal.h>
 #include <stdio.h>
@@ -61,6 +64,8 @@
 #include <wlr/types/wlr_xdg_decoration_v1.h>
 #include <wlr/types/wlr_xdg_output_v1.h>
 #include <wlr/types/wlr_xdg_shell.h>
+#include <wlr/types/wlr_buffer.h>
+#include <wlr/interfaces/wlr_buffer.h>
 #include <wlr/util/log.h>
 #include <wlr/util/region.h>
 #include <wlr/util/transform.h>
@@ -75,8 +80,12 @@
 #include "mono/parser.h"
 
 /* macros */
+#ifndef MAX
 #define MAX(A, B)               ((A) > (B) ? (A) : (B))
+#endif
+#ifndef MIN
 #define MIN(A, B)               ((A) < (B) ? (A) : (B))
+#endif
 #define CLEANMASK(mask)         (mask & ~WLR_MODIFIER_CAPS)
 #define VISIBLEON(C, M)         ((M) && (C)->mon == (M) && ((C)->tags & (M)->tagset[(M)->seltags]))
 #define LENGTH(X)               (sizeof X / sizeof X[0])
@@ -122,6 +131,7 @@ typedef struct {
 typedef struct Monitor Monitor;
 typedef struct CanvasNodeState CanvasNodeState;
 typedef struct DwindleNode DwindleNode;
+typedef struct MonoText MonoText;
 struct CanvasNodeState {
 	struct wl_list link;
 	void *client;
@@ -177,6 +187,9 @@ typedef struct {
 	struct wlr_scene_tree *scene;
 	struct wlr_scene_rect *inner_border[4]; /* inner top, bottom, left, right */
 	struct wlr_scene_rect *outer_border[4]; /* outer top, bottom, left, right */
+	struct wlr_scene_tree *titlebar;
+	struct wlr_scene_rect *titlebar_bg;
+	MonoText *titlebar_text;
 	struct wlr_scene_tree *scene_surface;
 	struct wl_list link;
 	struct wl_list flink;
@@ -219,6 +232,8 @@ typedef struct {
 	unsigned int bw;  /* total border width = ibw + obw */
 	unsigned int ibw; /* inner border width */
 	unsigned int obw; /* outer border width */
+	int tb;           /* server-side titlebar height */
+	int render_tb;    /* titlebar height used by the render cache */
 	uint32_t tags;
 	int isfloating, isurgent, isfullscreen;
 	uint32_t resize; /* configure serial of a pending resize */
@@ -231,6 +246,12 @@ typedef struct {
 	void (*func)(const Arg *);
 	const Arg arg;
 } Key;
+
+typedef struct Tab {
+	struct wl_list link;
+	struct wlr_scene_tree *tree;
+	Client *client;
+} Tab;
 
 #define KEYBOARD_MAX_KEYSYMS 8
 
@@ -347,6 +368,9 @@ struct Monitor {
 	struct wlr_output *wlr_output;
 	struct wlr_scene_output *scene_output;
 	struct wlr_scene_rect *fullscreen_bg; /* See createmon() for info */
+	struct wlr_scene_tree *tabbar;
+	struct wl_list tabs; /* Tab.link */
+	struct wlr_box tabbar_area;
 	struct wl_listener frame;
 	struct wl_listener destroy;
 	struct wl_listener request_state;
@@ -541,6 +565,11 @@ static void startdrag(struct wl_listener *listener, void *data);
 static void tag(const Arg *arg);
 static void tagmon(const Arg *arg);
 static void dwindle(Monitor *m);
+static void tabbed(Monitor *m);
+static int monitor_tabbed(Monitor *m);
+static void titlebar_refresh(Client *c);
+static void titlebar_arrange(Client *c, int w, int h);
+static void monitor_update_titlebars(Monitor *m);
 static void togglefloating(const Arg *arg);
 static void togglefullscreen(const Arg *arg);
 static void togglegaps(const Arg *arg);
@@ -619,6 +648,7 @@ static int resize_preserve_ratio; /* Shift: keep floating aspect ratio */
 static uint32_t tile_resize_edges; /* WLR_EDGE_* dragged in CurTileResize */
 static int tile_resize_x, tile_resize_y; /* last cursor position */
 static Monitor *panmon; /* monitor whose canvas a CurCanvasPan drag moves */
+static int decoration_press; /* press began on a titlebar/tab, not a surface */
 
 /* Tile-drag preselect recomputes every motion event while cursor_mode ==
  CurTileDrag edge == EDGE_NONE means "dead centre of target, do a plain
@@ -715,6 +745,9 @@ static int key_mode_changed; /* a binding switched modal mode */
  * separately, so statics and the test harness keep working. */
 #include "tree/dwindle.c"
 #include "desktop/canvas.c"
+#include "desktop/text.c"
+#include "desktop/titlebar.c"
+#include "tree/tabbed.c"
 #include "tree/window.c"
 #include "tree/output.c"
 #include "input/input.c"
@@ -880,13 +913,13 @@ on_config_reload(Config *newcfg, void *ud)
 				cfg.appearance.outer_border_color);
 
 		/* Fullscreen and client-decorated windows keep their (zero) borders */
+		unsigned int old_ibw = c->ibw, old_obw = c->obw;
+		int old_tb = c->tb;
+		client_update_borders(c);
 		if (c->isfullscreen || client_is_csd(c)
-				|| (c->ibw == cfg.appearance.inner_border_px
-				&& c->obw == cfg.appearance.outer_border_px))
+				|| (c->ibw == old_ibw && c->obw == old_obw
+					&& c->tb == old_tb))
 			continue;
-		c->ibw = cfg.appearance.inner_border_px;
-		c->obw = cfg.appearance.outer_border_px;
-		c->bw = c->ibw + c->obw;
 		/* Drop the canvas transform; arrange() below re-applies it */
 		canvas_restore(c);
 		resize(c, c->geom, 0);

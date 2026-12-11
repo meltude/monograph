@@ -106,6 +106,24 @@
     default = 2;
   };
 
+  titlebar = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = "Draw server-side titlebars for tiled and floating windows.";
+  };
+
+  titlebarHeight = lib.mkOption {
+    type = lib.types.ints.unsigned;
+    default = 24;
+    description = "Titlebar and tab-bar height in pixels.";
+  };
+
+  font = lib.mkOption {
+    type = lib.types.str;
+    default = "monospace 10";
+    description = "Pango font description used for titlebars and tab labels.";
+  };
+
   colors = lib.mkOption {
     type = lib.types.submodule {
       options = {
@@ -117,6 +135,10 @@
         innerUrgent = lib.mkOption { type = lib.types.str; default = "#ff5555ff"; };
         outerUrgent = lib.mkOption { type = lib.types.str; default = "#991111ff"; };
         fullscreenBackground = lib.mkOption { type = lib.types.str; default = "#000000ff"; };
+        titlebarBackground = lib.mkOption { type = lib.types.str; default = "#1e1e2eff"; };
+        titlebarForeground = lib.mkOption { type = lib.types.str; default = "#d8d8d8ff"; };
+        titlebarFocusBackground = lib.mkOption { type = lib.types.str; default = "#3b4a63ff"; };
+        titlebarFocusForeground = lib.mkOption { type = lib.types.str; default = "#ffffffff"; };
       };
     };
     default = { };

@@ -10,6 +10,8 @@ planned or intentionally unsupported. It describes the current tree; see
 | Area | Behavior |
 | --- | --- |
 | Tiling | Cursor-aware dwindle layout, directional focus/move, tile drag with edge preview |
+| Tabbed | Tabbed layout with clickable title tabs; focus left/right/up/down walks tab order |
+| Titlebars | Sway-style server-side titlebars with Pango/Cairo text for tiled and floating windows |
 | Splits | `split horizontal`, `vertical`, `toggle`; tuned split ratios survive orientation changes |
 | Resize | Sway-style `resize grow|shrink|set` in pixels or percent, plus pointer resize |
 | Floating | Toggle floating without losing geometry; drag and resize floating windows |
@@ -28,7 +30,7 @@ planned or intentionally unsupported. It describes the current tree; see
 
 | Area | Gap |
 | --- | --- |
-| Layouts | No tabbed or stacked layout; `split none` is intentionally unsupported |
+| Layouts | No stacked layout yet; tabbed and dwindle are the compiled layouts |
 | Split ratios | Ratios are tracked per dwindle node; structural moves still choose a fresh even split for a newly created pair |
 | Drag alternatives | Keyboard focus/swap exist, but there is no keyboard-driven tree insertion gesture beyond `split` and directional move |
 | IPC discovery | Event masks reduce traffic, but there is no separate capability/version probe beyond binding the manager |
@@ -40,7 +42,7 @@ planned or intentionally unsupported. It describes the current tree; see
 
 - Infinite canvas mode and canvas panning were removed. `togglecanvas` and
   `canvaspan` remain accepted no-ops so old configs do not abort.
-- Tabbed/stacked layouts and `split none`.
+- Stacked layout and `split none`. Tabbed is available as a layout.
 - Runtime Lua code that blocks indefinitely: configs are stopped by an
   instruction budget instead of being allowed to freeze the compositor.
 

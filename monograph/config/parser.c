@@ -288,6 +288,9 @@ parse_appearance(lua_State *L, CfgAppearance *a)
 		a->outer_border_px = 1;
 		a->gaps       = 10;
 		a->smart_gaps = false;
+		a->titlebar   = false;
+		a->titlebar_height = 24;
+		snprintf(a->font, sizeof(a->font), "%s", "monospace 10");
 		parse_color_hex(0x222222ff, a->root_color);
 		parse_color_hex(0x00000000, a->inner_border_color);
 		parse_color_hex(0x00000000, a->outer_border_color);
@@ -295,6 +298,10 @@ parse_appearance(lua_State *L, CfgAppearance *a)
 		parse_color_hex(0xe8e8e8ff, a->outer_focus_color);
 		parse_color_hex(0xff0000ff, a->inner_urgent_color);
 		parse_color_hex(0xff0000ff, a->outer_urgent_color);
+		parse_color_hex(0x1e1e2eff, a->titlebar_bg);
+		parse_color_hex(0xd8d8d8ff, a->titlebar_fg);
+		parse_color_hex(0x3b4a63ff, a->titlebar_focus_bg);
+		parse_color_hex(0xffffffff, a->titlebar_focus_fg);
 		a->fullscreen_bg[3] = 1.0f;
 		return;
 	}
@@ -303,6 +310,12 @@ parse_appearance(lua_State *L, CfgAppearance *a)
 	a->outer_border_px = lua_get_size(L, "outer_border_px", 1);
 	a->gaps       = lua_get_size(L, "gaps",       10);
 	a->smart_gaps = lua_get_bool(L, "smart_gaps", false);
+	a->titlebar   = lua_get_bool(L, "titlebar", false);
+	a->titlebar_height = lua_get_size(L, "titlebar_height", 24);
+	if (a->titlebar_height < 1)
+		a->titlebar_height = 24;
+	if (!lua_get_string(L, "font", a->font, sizeof(a->font)) || !a->font[0])
+		snprintf(a->font, sizeof(a->font), "%s", "monospace 10");
 
 	lua_get_color(L, "root_color",          a->root_color,          0.133f,0.133f,0.133f,1.f);
 	lua_get_color(L, "inner_border_color",  a->inner_border_color,  0.f,0.f,0.f,0.f);
@@ -313,6 +326,10 @@ parse_appearance(lua_State *L, CfgAppearance *a)
 	lua_get_color(L, "outer_urgent_color",  a->outer_urgent_color,  1.f,0.f,0.f,1.f);
 
 	lua_get_color(L, "fullscreen_bg",       a->fullscreen_bg,       0.f,0.f,0.f,1.f);
+	lua_get_color(L, "titlebar_bg",         a->titlebar_bg,         0.118f,0.118f,0.18f,1.f);
+	lua_get_color(L, "titlebar_fg",         a->titlebar_fg,         0.847f,0.847f,0.847f,1.f);
+	lua_get_color(L, "titlebar_focus_bg",   a->titlebar_focus_bg,   0.231f,0.29f,0.388f,1.f);
+	lua_get_color(L, "titlebar_focus_fg",   a->titlebar_focus_fg,   1.f,1.f,1.f,1.f);
 
 	lua_pop(L, 1); /* pop appearance table */
 }

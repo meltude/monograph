@@ -15,6 +15,9 @@ monograph.config {
 		smart_gaps = false,
 		inner_border_px = 2,
 		outer_border_px = 2,
+		titlebar = true,
+		titlebar_height = 24,
+		font = "monospace 10",
 		root_color = 0x222222ff,
 		inner_border_color = 0x555555ff,
 		outer_border_color = 0x111111ff,
@@ -23,6 +26,10 @@ monograph.config {
 		inner_urgent_color = 0xff5555ff,
 		outer_urgent_color = 0x991111ff,
 		fullscreen_bg = 0x000000ff,
+		titlebar_bg = 0x1e1e2eff,
+		titlebar_fg = 0xd8d8d8ff,
+		titlebar_focus_bg = 0x3b4a63ff,
+		titlebar_focus_fg = 0xffffffff,
 	},
 
 	animations = {
@@ -84,6 +91,11 @@ monograph.bind("logo+f", monograph.toggle_fullscreen())
 monograph.bind("logo+v", monograph.toggle_floating())
 monograph.bind("logo+g", monograph.toggle_gaps())
 monograph.bind("logo+c", monograph.move_center())
+
+-- Layouts: dwindle (index 0) and tabbed (index 1). In tabbed mode focus and
+-- the tab bar switch between tiled windows; the tree is kept for going back.
+monograph.bind("logo+d", monograph.layout("0"))
+monograph.bind("logo+w", monograph.layout("1"))
 
 -- Modal resize mode, Sway-style. Press logo+r, then h/j/k/l to resize.
 monograph.bind("logo+r", monograph.mode("resize"))

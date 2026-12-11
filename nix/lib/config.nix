@@ -47,6 +47,8 @@ let
     monograph.bind("logo+v", monograph.toggle_floating())
     monograph.bind("logo+g", monograph.toggle_gaps())
     monograph.bind("logo+c", monograph.move_center())
+    monograph.bind("logo+d", monograph.layout("0"))
+    monograph.bind("logo+w", monograph.layout("1"))
     monograph.bind("logo+ctrl+v", monograph.split("vertical"))
     monograph.bind("logo+ctrl+s", monograph.split("horizontal"))
     monograph.bind("logo+ctrl+t", monograph.split("toggle"))
@@ -109,6 +111,9 @@ in ''
   		smart_gaps = ${lib.boolToString cfg.smartGaps},
   		inner_border_px = ${toString cfg.innerBorderPx},
   		outer_border_px = ${toString cfg.outerBorderPx},
+  		titlebar = ${lib.boolToString cfg.titlebar},
+  		titlebar_height = ${toString cfg.titlebarHeight},
+  		font = ${luaString cfg.font},
   		root_color = ${luaString cfg.colors.root},
   		inner_border_color = ${luaString cfg.colors.innerBorder},
   		outer_border_color = ${luaString cfg.colors.outerBorder},
@@ -117,6 +122,10 @@ in ''
   		inner_urgent_color = ${luaString cfg.colors.innerUrgent},
   		outer_urgent_color = ${luaString cfg.colors.outerUrgent},
   		fullscreen_bg = ${luaString cfg.colors.fullscreenBackground},
+  		titlebar_bg = ${luaString cfg.colors.titlebarBackground},
+  		titlebar_fg = ${luaString cfg.colors.titlebarForeground},
+  		titlebar_focus_bg = ${luaString cfg.colors.titlebarFocusBackground},
+  		titlebar_focus_fg = ${luaString cfg.colors.titlebarFocusForeground},
   	},
 
   	animations = {

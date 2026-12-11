@@ -28,6 +28,9 @@ monograph.config {
 		gaps = 10,
 		inner_border_px = 2,
 		outer_border_px = 2,
+		titlebar = true,
+		titlebar_height = 24,
+		font = "monospace 10",
 		root_color = 0x222222ff,
 	},
 	input = {
@@ -61,6 +64,14 @@ monograph.bind("logo+return", monograph.spawn(terminal))
   dwl lines in a pipe), `"human"` for compact readable monitor lines, or
   `"dwl"` for the legacy field-per-line protocol.
 - Colors: `0xRRGGBBAA`, or a `"#RRGGBB"` / `"#RRGGBBAA"` string.
+- `appearance.titlebar = true`: draw server-side titlebars for managed tiled and
+  floating windows. The tabbed layout always draws a tab bar.
+- `appearance.titlebar_height`: titlebar and tab-bar height in pixels (default
+  `24`).
+- `appearance.font`: Pango font description for titlebars and tabs (default
+  `"monospace 10"`).
+- `appearance.titlebar_bg`, `titlebar_fg`, `titlebar_focus_bg`,
+  `titlebar_focus_fg`: titlebar/tab colors.
 - `appearance.smart_gaps = true`: removes gaps with one tiled window.
 - Input strings: `scroll_method` is `"2fg"`, `"edge"`, `"button"`; `click_method`
   is `"button_areas"` or `"clickfinger"`; `accel_profile` is `"adaptive"` or `"flat"`.

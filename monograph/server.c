@@ -11,11 +11,11 @@ cleanup(void)
 	}
 	config_watch_stop(cfg_watch_src);
 	cfg_watch_src = NULL;
+	cleanuplisteners();
 #ifdef XWAYLAND
 	wlr_xwayland_destroy(xwayland);
 	xwayland = NULL;
 #endif
-	cleanuplisteners();
 	wl_display_destroy_clients(dpy);
 	if (child_pid > 0) {
 		kill(-child_pid, SIGTERM);

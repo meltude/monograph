@@ -262,6 +262,7 @@ ipc_output_handle_set_layout(struct wl_client *client,
 
 	m->lt[m->sellt] = &layouts[idx];
 	snprintf(m->ltsymbol, sizeof(m->ltsymbol), "%s", layouts[idx].symbol);
+	monitor_update_titlebars(m);
 	arrange(m);
 	printstatus();
 }
