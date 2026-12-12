@@ -206,8 +206,8 @@ Use total RSS/PSS, not virtual total, when evaluating compositor memory use.
 
 ## Titlebars or Tabs Are Missing
 
-- Check `appearance.titlebar` in the running config; save the file and hot
-  reload applies it.
+- Titlebars are off by default. Set `appearance.titlebar = true` in the running
+  config; save the file and hot reload applies it.
 - Client-side-decorated X11 windows and CSD Wayland clients keep their own
   decorations; Monograph does not add a second titlebar.
 - The tabbed layout always shows tabs. Switch with `monograph.action("setlayout", "1")`

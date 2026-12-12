@@ -15,7 +15,7 @@ monograph.config {
 		smart_gaps = false,
 		inner_border_px = 2,
 		outer_border_px = 2,
-		titlebar = true,
+		titlebar = false,
 		titlebar_height = 24,
 		font = "monospace 10",
 		root_color = 0x222222ff,

@@ -15,6 +15,7 @@ static void binding_regression(void)
 	assert(config.nkeybinds == 81 && config.nbuttons == 3);
 	assert(!strcmp(config.input.xkb_layout, "us"));
 	assert(config.appearance.gaps == 0);
+	assert(!config.appearance.titlebar);
 	/* "logo" is the Super/Windows modifier; it must parse to Mod4/LOGO. */
 	assert(parse_modifier("logo") == WLR_MODIFIER_LOGO);
 	assert(parse_modifier("shift") == WLR_MODIFIER_SHIFT);
@@ -170,6 +171,7 @@ validation_regression(void)
 	assert(!config_load(path, &config));
 	assert(config.log_level == WLR_DEBUG);
 	assert(config.appearance.gaps == 10);
+	assert(!config.appearance.titlebar);
 	assert(config.input.repeat_rate == 50);
 	assert(config.input.tap_to_click);
 	assert(config.nkeybinds == 0);

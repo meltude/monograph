@@ -2,7 +2,7 @@
 .SUFFIXES:
 
 # Build configuration
-_VERSION = 0.20
+_VERSION = 0.21
 VERSION  = `git describe --tags --dirty 2>/dev/null || echo $(_VERSION)`
 
 PKG_CONFIG = pkg-config

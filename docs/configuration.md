@@ -28,7 +28,7 @@ monograph.config {
 		gaps = 10,
 		inner_border_px = 2,
 		outer_border_px = 2,
-		titlebar = true,
+		titlebar = false,
 		titlebar_height = 24,
 		font = "monospace 10",
 		root_color = 0x222222ff,
@@ -65,7 +65,7 @@ monograph.bind("logo+return", monograph.spawn(terminal))
   `"dwl"` for the legacy field-per-line protocol.
 - Colors: `0xRRGGBBAA`, or a `"#RRGGBB"` / `"#RRGGBBAA"` string.
 - `appearance.titlebar = true`: draw server-side titlebars for managed tiled and
-  floating windows. The tabbed layout always draws a tab bar.
+  floating windows (default `false`). The tabbed layout always draws a tab bar.
 - `appearance.titlebar_height`: titlebar and tab-bar height in pixels (default
   `24`).
 - `appearance.font`: Pango font description for titlebars and tabs (default

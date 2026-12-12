@@ -108,7 +108,7 @@
 
   titlebar = lib.mkOption {
     type = lib.types.bool;
-    default = true;
+    default = false;
     description = "Draw server-side titlebars for tiled and floating windows.";
   };
 
