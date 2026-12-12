@@ -10,7 +10,7 @@ planned or intentionally unsupported. It describes the current tree; see
 | Area | Behavior |
 | --- | --- |
 | Tiling | Cursor-aware dwindle layout, directional focus/move, tile drag with edge preview |
-| Tabbed | Tabbed layout with clickable title tabs; focus left/right/up/down walks tab order |
+| Tabbed | Monitor-wide `[T]` layout plus nested per-container tab groups with clickable tab bars; focus left/right/up/down walks tab order |
 | Titlebars | Sway-style server-side titlebars with Pango/Cairo text for tiled and floating windows |
 | Splits | `split horizontal`, `vertical`, `toggle`; tuned split ratios survive orientation changes |
 | Resize | Sway-style `resize grow|shrink|set` in pixels or percent, plus pointer resize |

@@ -32,6 +32,7 @@
 	X(resize, Resize) \
 	X(mode, Mode) \
 	X(move, Move) \
-	X(split, Split)
+	X(split, Split) \
+	X(tabbed, Tabbed)
 
 #endif /* MONO_ACTION_LIST_H */

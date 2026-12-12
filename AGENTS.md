@@ -106,14 +106,28 @@ nix develop -c make check
   line. Guard older versions with `>= 2`, `>= 3`, and `>= 4` checks as
   appropriate.
 - Layouts: `monograph/config/defaults.h` registers dwindle (`[D]`, index 0)
-  and tabbed (`[T]`, index 1). `tree/tabbed.c` reuses the dwindle tree for tab
-  membership/order, stacks all tiled clients in one client area, hides
-  non-focused tabs, and drives the per-monitor `tabbar` scene tree.
-  `focusdir` left/right/up/down walks tab order in tabbed mode. Switching back
-  to dwindle restores scene visibility. `monitor_update_titlebars()` runs on
-  layout changes so per-window titlebars disappear in tabbed mode.
+  and tabbed (`[T]`, index 1). `tree/tabbed.c` handles the monitor-wide `[T]`
+  layout: it reuses the dwindle tree for membership/order, stacks all tiled
+  clients in one client area, hides non-focused tabs, and drives the
+  per-monitor `tabbar` scene tree. `focusdir` left/right/up/down walks tab
+  order in tabbed mode. Switching back to dwindle restores scene visibility.
+  `monitor_update_titlebars()` runs on layout changes so per-window titlebars
+  disappear in tabbed mode.
+- Nested tabs: `DwindleNode.kind` can be `DWINDLE_LEAF`, `DWINDLE_SPLIT`, or
+  `DWINDLE_TABBED`. Tabbed nodes keep an ordered `tabs[]` of child subtrees
+  (which may themselves be splits or tabbed groups), share the box between
+  tabs with the active one visible, and draw a per-node tab bar through
+  `DwindleTabBar`. The `tabbed` action toggles the focused node's container;
+  new windows opened next to a tab join that group, and `split` on a tabbed
+  parent rebuilds it as splits. `dwindle_tabbed_ancestor()` keeps per-window
+  titlebars hidden inside any tab group.
+- Dwindle geometry: `dwindle_split_box()` never produces a child wider or
+  taller than its parent. Zero-size tiles are hidden instead of being inflated
+  over their neighbours, and `resize()` skips the floating minimum-frame clamp
+  for tiled clients so deep trees cannot overlap.
 - Titlebars: `Client.tb` is the titlebar height (0 for fullscreen, CSD,
-  unmanaged, or tabbed layout). `client_update_borders()` owns it;
+  unmanaged, tabbed layout, or inside a nested tab group).
+  `client_update_borders()` owns it;
   `client_place()` positions the surface below it and calls
   `titlebar_arrange()`. `desktop/text.c` renders Pango/Cairo text into
   wlr_scene buffers; output scale changes re-render. `titlebar_refresh()` tracks
@@ -123,17 +137,16 @@ nix develop -c make check
   `resize()`/`client_render()` and keep `render_tb` in the render cache key.
 - Lua actions added: `resize` (`grow`/`shrink`/`set`, axes, `px`/`ppt`),
   `move` (`left|right|up|down [amount] [px]`, `center`, `workspace <mask>`,
-  `output <dir>`), `split` (`horizontal`/`vertical`/`toggle`), and `mode`.
-  `split` sets the focused leaf's sticky splith/splitv direction, reorients
-  its parent, and pins the pair so the next window opened next to it uses that
-  orientation. New windows join the parent's direction block as the last child
-  and share it 1/N, Sway-style; removal redistributes the freed fraction.
-  Split axes are never re-derived from aspect, so resizes, closes, and monitor
-  changes cannot flip a subtree. A user-resized `split_ratio` is preserved when
-  the axis flips. Stacked layout and `split none` are intentionally
-  unsupported.
+  `output <dir>`), `split` (`horizontal`/`vertical`/`toggle`), `tabbed`, and
+  `mode`. `split` sets the focused leaf's sticky splith/splitv direction and
+  reorients its split block; classic dwindle then halves the focused tile for
+  each new window. Split axes are never re-derived from aspect, so resizes,
+  closes, and monitor changes cannot flip a subtree. A user-resized
+  `split_ratio` is preserved when the axis flips. Stacked layout and `split
+  none` are intentionally unsupported.
   The example config binds `logo+r` to an active resize mode with `h/j/k/l`
-  and arrow keys, `logo+d` for dwindle, and `logo+w` for tabbed.
+  and arrow keys, `logo+d` for dwindle, `logo+w` for tabbed, and
+  `logo+ctrl+w` for nested tab groups.
 - Tests include source directly: `tests/animation.c` includes
   `../monograph/main.c`, and `tests/parser.c` includes
   `../monograph/config/parser.c`. Keep symbols static or add stubs (for example
@@ -141,7 +154,7 @@ nix develop -c make check
   included units are visible to tests; keep fixtures balanced with
   `fixture_finish()` (it frees every monitor dwindle root) and clean
   ext-workspace state when using `ext_workspace_manager`.
-- `tests/parser.c` hard-codes counts from `config.lua` (currently 81
+- `tests/parser.c` hard-codes counts from `config.lua` (currently 82
   keybinds, 3 buttons, `gaps == 0`, `xkb_layout == "us"`). Update the test when
   editing the example config. The example includes an active `resize` modal
   mode (`logo+r`, `h/j/k/l`, arrow keys, `Return`/`Escape`), active split

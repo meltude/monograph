@@ -105,7 +105,7 @@ typedef enum {
 	ActionToggleView, ActionTag, ActionToggleTag, ActionFocusDir,
 	ActionSwapDir, ActionFocusMonitor, ActionSetLayout, ActionTagMonitor,
 	ActionMoveResize, ActionChvt, ActionResize, ActionMode, ActionMove,
-	ActionSplit
+	ActionSplit, ActionTabbed
 } ActionType;
 enum { LyrBg, LyrBottom, LyrTile, LyrFloat, LyrTop, LyrFS, LyrOverlay, LyrBlock, NUM_LAYERS }; /* scene layers */
 enum { ResizeUnitPx, ResizeUnitPpt, ResizeUnitDefault };
@@ -307,16 +307,32 @@ typedef struct {
 #endif
 
 /* dwindle tree */
+enum {
+	DWINDLE_LEAF,
+	DWINDLE_SPLIT,
+	DWINDLE_TABBED,
+};
+
+typedef struct {
+	struct wlr_scene_tree *tree;
+	struct wl_list tabs; /* Tab.link */
+	struct wlr_box area;
+} DwindleTabBar;
+
 struct DwindleNode {
-	DwindleNode   *children[2];
+	DwindleNode   *children[2]; /* split nodes */
+	DwindleNode  **tabs;        /* tabbed nodes */
+	int            ntabs;
+	int            active_tab;
+	DwindleTabBar *tabbar;
 	DwindleNode   *parent;
-	Client        *client;
+	Client        *client;      /* leaf nodes */
 	struct wlr_box box;
 	float          split_ratio;
 	int            split_top;
 	int            split_fixed;  /* split_top is final; never re-derive it */
 	int            split_pinned; /* split() set this node's direction */
-	int            is_node;
+	int            kind;
 };
 
 /* which physical edge of its old box a leaf's geometry moved toward/from */
@@ -473,6 +489,13 @@ static void dwindle_remove_client(Client *c);
 static void dwindle_insert(DwindleNode **root, Client *new_c, Client *focused, DwindleHint *hint);
 static int dwindle_insert_at_edge(DwindleNode **root, Client *new_c, Client *target, DwindleEdge edge);
 static void dwindle_remove(DwindleNode **root, Client *c, DwindleHint *hint);
+static DwindleNode *dwindle_tabbed_ancestor(Client *c);
+static void dwindle_toggle_tabbed(Client *c);
+static void dwindle_focus_changed(Monitor *m, Client *c);
+static void dwindle_tabbar_update(DwindleNode *n, Monitor *m, struct wlr_box area);
+static void dwindle_tabbar_hide(DwindleNode *n);
+static void dwindle_tabbar_destroy(DwindleNode *n);
+static void dwindle_refresh_tabbar_for(Client *c);
 static DwindleEdge edge_at_point(struct wlr_box box, double x, double y);
 static struct wlr_box preselect_indicator_box(struct wlr_box target, DwindleEdge edge);
 static Client *tiled_client_at(double x, double y, Client *exclude);

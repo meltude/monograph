@@ -201,7 +201,7 @@ static void bug_dwindle_depth(void)
 	for (int i = 0; i < N; i++)
 		extra[i].isfloating = 1;
 	dwindle(&f.m);
-	assert(*root && !(*root)->is_node && (*root)->client == &f.c);
+	assert(*root && (*root)->kind == DWINDLE_LEAF && (*root)->client == &f.c);
 	for (int i = 0; i < N; i++)
 		wl_list_remove(&extra[i].link);
 	free(extra);
@@ -417,7 +417,7 @@ static void bug_split_command(void)
 	dispatch_action("split", args, 1);
 	assert((*root)->split_top && (*root)->split_fixed);
 	assert((*root)->children[0]->box.width == 1000);
-	assert((*root)->children[0]->box.height == 233);
+	assert((*root)->children[0]->box.height == 350);
 
 	/* A tuned ratio follows the pair across an orientation change. */
 	(*root)->split_ratio = 1.6f;
@@ -526,7 +526,7 @@ static void bug_split_command(void)
 	assert(top->split_top && top->split_fixed);
 	assert(!top->split_pinned);
 	assert(dwindle_find_leaf(top, &h.c));
-	assert(fourth_leaf->box.height == 233);
+	assert(fourth_leaf->box.height == 175);
 
 	/* The next insert anchors on the new window and keeps stacking: the
 	 * direction is sticky, not re-derived from the new box. */
@@ -536,10 +536,10 @@ static void bug_split_command(void)
 	DwindleNode *inner = fifth_leaf->parent;
 	assert(inner && inner->parent == top);
 	assert(top->split_top && top->split_fixed);
-	assert(inner->is_node && inner->split_top);
+	assert(inner->kind == DWINDLE_SPLIT && inner->split_top);
 	assert(inner->split_fixed && !inner->split_pinned);
 	assert(inner->children[0]->box.width == 1000);
-	assert(inner->children[0]->box.height == 175);
+	assert(inner->children[0]->box.height == 87);
 
 	dwindle_free_tree(*hroot);
 	*hroot = NULL;
@@ -572,31 +572,174 @@ static void bug_dwindle_split_blocks(void)
 	(*root)->box = (struct wlr_box){0, 0, 1000, 700};
 	dwindle_recalc(*root, 0);
 
-	/* Sway-style splith: three siblings share the width equally. */
+	/* Classic dwindle: each new window halves the focused tile. */
 	DwindleNode *a_leaf = dwindle_find_leaf(*root, &f.c);
 	DwindleNode *b_leaf = dwindle_find_leaf(*root, &b);
 	DwindleNode *c_leaf = dwindle_find_leaf(*root, &c);
 	assert(!(*root)->split_top);
-	assert(a_leaf->box.width == 333);
-	assert(b_leaf->box.width == 333);
-	assert(c_leaf->box.width == 334);
+	assert(a_leaf->box.width == 500);
+	assert(b_leaf->box.width == 250);
+	assert(c_leaf->box.width == 250);
 
 	/* A tall root must not flip the existing horizontal splits. */
 	(*root)->box = (struct wlr_box){0, 0, 400, 1400};
 	dwindle_recalc(*root, 0);
 	assert(!(*root)->split_top);
 	assert(!a_leaf->parent->split_top);
-	assert(a_leaf->box.width == 133);
-	assert(b_leaf->box.width == 133);
-	assert(c_leaf->box.width == 134);
+	assert(a_leaf->box.width == 200);
+	assert(b_leaf->box.width == 100);
+	assert(c_leaf->box.width == 100);
 
-	/* Closing the last sibling reclaims its third instead of leaving the
-	 * remaining pair lopsided. */
+	/* Closing the last sibling promotes it into the vacated half. */
 	dwindle_remove(root, &c, NULL);
 	(*root)->box = (struct wlr_box){0, 0, 1000, 700};
 	dwindle_recalc(*root, 0);
 	assert(a_leaf->box.width == 500);
 	assert(b_leaf->box.width == 500);
+
+	dwindle_free_tree(*root);
+	*root = NULL;
+	cfg.animations.enabled = true;
+	fixture_finish(&f);
+}
+
+static void bug_nested_tabbed(void)
+{
+	Fixture f;
+	fixture_init(&f);
+	f.m.lt[0] = f.m.lt[1] = &layouts[0];
+	f.output.enabled = true;
+	cfg.appearance.titlebar = true;
+	cfg.appearance.titlebar_height = 24;
+	cfg.animations.enabled = false;
+
+	Client b = {
+		.mon = &f.m,
+		.tags = 1,
+		.surface.xdg = &f.xdg,
+	};
+	Client c = {
+		.mon = &f.m,
+		.tags = 1,
+		.surface.xdg = &f.xdg,
+	};
+	DwindleNode **root = &f.m.dwindle_root[0];
+
+	/* A | B, then turn the split into a tabbed group. */
+	dwindle_insert(root, &f.c, NULL, NULL);
+	dwindle_insert(root, &b, &f.c, NULL);
+	(*root)->box = (struct wlr_box){0, 0, 1000, 700};
+	dwindle_recalc(*root, 0);
+	dispatch_action("tabbed", NULL, 0);
+	assert((*root)->kind == DWINDLE_TABBED);
+	assert((*root)->ntabs == 2);
+	assert((*root)->active_tab == 0);
+
+	/* A third window opened next to a tab joins the same group. */
+	dwindle_insert(root, &c, &f.c, NULL);
+	assert((*root)->kind == DWINDLE_TABBED);
+	assert((*root)->ntabs == 3);
+	assert((*root)->active_tab == 2);
+	arrange(&f.m);
+	assert(dwindle_find_leaf((*root)->tabs[2], &c));
+
+	/* The tab bar sits above the shared content area. */
+	DwindleNode *a_leaf = dwindle_find_leaf(*root, &f.c);
+	DwindleNode *b_leaf = dwindle_find_leaf(*root, &b);
+	assert(a_leaf && b_leaf);
+	assert(a_leaf->box.width == b_leaf->box.width);
+	assert(a_leaf->box.height == b_leaf->box.height);
+	assert(a_leaf->box.height < 700);
+	assert(f.c.tb == 0 && b.tb == 0);
+
+	/* Focusing the third tab and toggling again rebuilds dwindle splits. */
+	wl_list_insert(&fstack, &c.flink);
+	arrange(&f.m);
+	dispatch_action("tabbed", NULL, 0);
+	assert((*root)->kind == DWINDLE_SPLIT);
+	assert(dwindle_find_leaf(*root, &f.c));
+	assert(dwindle_find_leaf(*root, &b));
+	assert(dwindle_find_leaf(*root, &c));
+	arrange(&f.m);
+	assert(dwindle_find_leaf(*root, &f.c)->box.width == 500);
+	assert(dwindle_find_leaf(*root, &b)->box.width == 250);
+	assert(dwindle_find_leaf(*root, &c)->box.width == 250);
+	assert(f.c.tb == 24 && b.tb == 24);
+
+	wl_list_remove(&c.flink);
+	dwindle_free_tree(*root);
+	*root = NULL;
+	cfg.appearance.titlebar = false;
+	fixture_finish(&f);
+
+	/* A lone tile becomes a one-tab group; the next window joins it. */
+	Fixture g;
+	fixture_init(&g);
+	g.m.lt[0] = g.m.lt[1] = &layouts[0];
+	g.output.enabled = true;
+	DwindleNode **groot = &g.m.dwindle_root[0];
+	dwindle_insert(groot, &g.c, NULL, NULL);
+	(*groot)->box = (struct wlr_box){0, 0, 1000, 700};
+	dwindle_recalc(*groot, 0);
+	dispatch_action("tabbed", NULL, 0);
+	assert((*groot)->kind == DWINDLE_TABBED && (*groot)->ntabs == 1);
+
+	Client d = {
+		.mon = &g.m,
+		.tags = 1,
+		.surface.xdg = &g.xdg,
+	};
+	dwindle_insert(groot, &d, &g.c, NULL);
+	assert((*groot)->ntabs == 2 && (*groot)->active_tab == 1);
+	dwindle_free_tree(*groot);
+	*groot = NULL;
+	cfg.animations.enabled = true;
+	fixture_finish(&g);
+}
+
+static void bug_dwindle_no_overlap(void)
+{
+	Fixture f;
+	fixture_init(&f);
+	f.m.lt[0] = f.m.lt[1] = &layouts[0];
+	cfg.animations.enabled = false;
+
+	enum { N = 12 };
+	Client extra[N];
+	DwindleNode **root = &f.m.dwindle_root[0];
+
+	dwindle_insert(root, &f.c, NULL, NULL);
+	Client *previous = &f.c;
+	for (int i = 0; i < N; i++) {
+		memset(&extra[i], 0, sizeof(extra[i]));
+		extra[i].mon = &f.m;
+		extra[i].tags = 1;
+		extra[i].surface.xdg = &f.xdg;
+		dwindle_insert(root, &extra[i], previous, NULL);
+		previous = &extra[i];
+	}
+
+	(*root)->box = (struct wlr_box){0, 0, 200, 100};
+	dwindle_recalc(*root, 0);
+
+	struct wlr_box boxes[N + 1];
+	int count = 0;
+	for (DwindleNode *leaf = dwindle_first_leaf(*root); leaf && count < N + 1;
+			leaf = dwindle_next_leaf(leaf)) {
+		struct wlr_box b = leaf->box;
+		assert(b.x >= 0 && b.y >= 0);
+		assert(b.x + b.width <= 200);
+		assert(b.y + b.height <= 100);
+		if (b.width > 0 && b.height > 0)
+			boxes[count++] = b;
+	}
+	for (int i = 0; i < count; i++)
+		for (int j = i + 1; j < count; j++) {
+			struct wlr_box a = boxes[i], b = boxes[j];
+			int overlap = a.x < b.x + b.width && b.x < a.x + a.width
+					&& a.y < b.y + b.height && b.y < a.y + a.height;
+			assert(!overlap);
+		}
 
 	dwindle_free_tree(*root);
 	*root = NULL;
@@ -1129,6 +1272,8 @@ static void bug_regressions(void)
 	bug_move_commands();
 	bug_split_command();
 	bug_dwindle_split_blocks();
+	bug_nested_tabbed();
+	bug_dwindle_no_overlap();
 	bug_floating_size();
 	bug_tiledrag_size();
 	bug_titlebar_geometry();

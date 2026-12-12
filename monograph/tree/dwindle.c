@@ -1,10 +1,28 @@
 /* Included by monograph/main.c; do not compile separately. */
 
-/* Dwindle tree and tile-placement helpers. */
+/* Dwindle tree, per-container tabs, and tile-placement helpers. */
 
 
+static inline int
+dwindle_is_leaf(DwindleNode *n)
+{
+	return n && n->kind == DWINDLE_LEAF;
+}
 
-/* dwindle helpers */
+
+static inline int
+dwindle_is_split(DwindleNode *n)
+{
+	return n && n->kind == DWINDLE_SPLIT;
+}
+
+
+static inline int
+dwindle_is_tabbed(DwindleNode *n)
+{
+	return n && n->kind == DWINDLE_TABBED;
+}
+
 
 /*
  * Returns the 0-based index of the lowest set tag bit for monitor m.
@@ -24,10 +42,21 @@ current_tag_idx(Monitor *m)
 
 
 static DwindleNode *
-dwindle_new_node(void)
+dwindle_new_node(int kind)
 {
 	DwindleNode *n = ecalloc(1, sizeof(*n));
+	n->kind = kind;
 	n->split_ratio = 1.0f;
+	n->split_fixed = kind != DWINDLE_LEAF;
+	return n;
+}
+
+
+static DwindleNode *
+dwindle_new_leaf(Client *c)
+{
+	DwindleNode *n = dwindle_new_node(DWINDLE_LEAF);
+	n->client = c;
 	return n;
 }
 
@@ -37,8 +66,15 @@ dwindle_free_tree(DwindleNode *n)
 {
 	if (!n)
 		return;
-	dwindle_free_tree(n->children[0]);
-	dwindle_free_tree(n->children[1]);
+	if (dwindle_is_split(n)) {
+		dwindle_free_tree(n->children[0]);
+		dwindle_free_tree(n->children[1]);
+	} else if (dwindle_is_tabbed(n)) {
+		for (int i = 0; i < n->ntabs; i++)
+			dwindle_free_tree(n->tabs[i]);
+		free(n->tabs);
+		dwindle_tabbar_destroy(n);
+	}
 	free(n);
 }
 
@@ -48,256 +84,497 @@ dwindle_find_leaf(DwindleNode *n, Client *c)
 {
 	if (!n)
 		return NULL;
-	if (!n->is_node)
+	if (dwindle_is_leaf(n))
 		return n->client == c ? n : NULL;
-	DwindleNode *r = dwindle_find_leaf(n->children[0], c);
-	return r ? r : dwindle_find_leaf(n->children[1], c);
+	if (dwindle_is_split(n)) {
+		DwindleNode *r = dwindle_find_leaf(n->children[0], c);
+		return r ? r : dwindle_find_leaf(n->children[1], c);
+	}
+	for (int i = 0; i < n->ntabs; i++) {
+		DwindleNode *r = dwindle_find_leaf(n->tabs[i], c);
+		if (r)
+			return r;
+	}
+	return NULL;
 }
 
 
 static DwindleNode *
 dwindle_first_leaf(DwindleNode *n)
 {
-	if (!n)
-		return NULL;
-	while (n->is_node)
-		n = n->children[0];
-	return n;
+	while (n) {
+		if (dwindle_is_leaf(n))
+			return n;
+		if (dwindle_is_split(n)) {
+			n = n->children[0];
+		} else if (dwindle_is_tabbed(n) && n->ntabs > 0) {
+			n = n->tabs[0];
+		} else {
+			return NULL;
+		}
+	}
+	return NULL;
 }
 
 
 static DwindleNode *
 dwindle_next_leaf(DwindleNode *n)
 {
-	while (n->parent && n == n->parent->children[1])
-		n = n->parent;
-	return n->parent ? dwindle_first_leaf(n->parent->children[1]) : NULL;
-}
+	while (n && n->parent) {
+		DwindleNode *p = n->parent;
 
-
-/* Fraction of a split node's box used by its first child. */
-static float
-dwindle_first_fraction(DwindleNode *n)
-{
-	return n->split_ratio * 0.5f;
-}
-
-
-static void
-dwindle_set_first_fraction(DwindleNode *n, float f)
-{
-	if (f < 0.001f)
-		f = 0.001f;
-	else if (f > 0.999f)
-		f = 0.999f;
-	n->split_ratio = f * 2.0f;
-}
-
-
-/* Number of items in the same-direction block rooted at n. A subtree that
- * splits on the other axis counts as a single item. */
-static int
-dwindle_block_items(DwindleNode *n, int split_top)
-{
-	if (!n)
-		return 0;
-	if (!n->is_node || n->split_top != split_top)
-		return 1;
-	return dwindle_block_items(n->children[0], split_top)
-		+ dwindle_block_items(n->children[1], split_top);
-}
-
-
-/* Build the ancestor path that shares target's split direction, together
- * with the absolute fraction each path node occupies inside that block. */
-static int
-dwindle_block_path(DwindleNode *target, int split_top,
-		DwindleNode ***path_out, float **p_out)
-{
-	int depth = 1;
-	for (DwindleNode *cur = target->parent;
-			cur && cur->split_top == split_top; cur = cur->parent)
-		depth++;
-
-	DwindleNode **path = calloc(depth, sizeof(*path));
-	float *p = calloc(depth, sizeof(*p));
-	if (!path || !p) {
-		free(path);
-		free(p);
-		return 0;
-	}
-
-	int len = 0;
-	path[len++] = target;
-	for (DwindleNode *cur = target->parent;
-			cur && cur->split_top == split_top; cur = cur->parent)
-		path[len++] = cur;
-
-	p[len - 1] = 1.0f;
-	for (int i = len - 1; i > 0; i--) {
-		DwindleNode *S = path[i];
-		float f = dwindle_first_fraction(S);
-		p[i - 1] = p[i] * (S->children[0] == path[i - 1]
-				? f : 1.0f - f);
-	}
-
-	*path_out = path;
-	*p_out = p;
-	return len;
-}
-
-
-/* Reserve 1/N of the target's direction block for a new last child, the way
- * Sway's splith/splitv containers share space between siblings. Returns the
- * first-child fraction for the new split. */
-static float
-dwindle_reserve_split(DwindleNode *target, int split_top)
-{
-	DwindleNode **path = NULL;
-	float *p = NULL;
-	float new_fraction = 0.5f;
-	int len = dwindle_block_path(target, split_top, &path, &p);
-
-	if (len > 0) {
-		int n_old = dwindle_block_items(path[len - 1], split_top);
-		float N = (float)(n_old + 1);
-
-		for (int i = len - 1; i > 0; i--) {
-			DwindleNode *S = path[i];
-			DwindleNode *child = path[i - 1];
-			float p_S = p[i];
-			float p_first = p_S * dwindle_first_fraction(S);
-			float p_first_new, p_S_new;
-
-			if (S->children[0] == child) {
-				p_first_new = p_first * (N - 1.0f) / N + 1.0f / N;
-				p_S_new = p_S * (N - 1.0f) / N + 1.0f / N;
-			} else {
-				p_first_new = p_first * (N - 1.0f) / N;
-				p_S_new = p_S * (N - 1.0f) / N + 1.0f / N;
-			}
-			dwindle_set_first_fraction(S, p_first_new / p_S_new);
+		if (dwindle_is_split(p)) {
+			if (n == p->children[0])
+				return dwindle_first_leaf(p->children[1]);
+		} else if (dwindle_is_tabbed(p)) {
+			int idx = -1;
+			for (int i = 0; i < p->ntabs; i++)
+				if (p->tabs[i] == n) {
+					idx = i;
+					break;
+				}
+			if (idx >= 0 && idx + 1 < p->ntabs)
+				return dwindle_first_leaf(p->tabs[idx + 1]);
 		}
-
-		float p_target = p[0];
-		float p_split = p_target * (N - 1.0f) / N + 1.0f / N;
-		if (p_split > 0.0f)
-			new_fraction = (p_target * (N - 1.0f) / N) / p_split;
+		n = p;
 	}
-
-	free(path);
-	free(p);
-	return new_fraction;
+	return NULL;
 }
 
 
-/* Give the removed leaf's fraction back to the remaining items in the same
- * direction block, preserving their relative sizes. */
-static void
-dwindle_reclaim_space(DwindleNode *parent, DwindleNode *leaf)
+/* Replace one child reference in a split or tabbed parent. */
+static int
+dwindle_replace_child(DwindleNode *parent, DwindleNode *old, DwindleNode *new_child)
 {
-	int split_top = parent->split_top;
-	DwindleNode **path = NULL;
-	float *p = NULL;
-	int len = dwindle_block_path(parent, split_top, &path, &p);
-
-	if (len <= 0)
-		return;
-
-	float p_del = p[0] * (parent->children[0] == leaf
-			? dwindle_first_fraction(parent)
-			: 1.0f - dwindle_first_fraction(parent));
-	if (p_del > 0.999f)
-		p_del = 0.999f;
-
-	for (int i = len - 1; i > 0; i--) {
-		DwindleNode *S = path[i];
-		DwindleNode *child = path[i - 1];
-		float p_S = p[i];
-		float p_first = p_S * dwindle_first_fraction(S);
-		float denom = p_S - p_del;
-
-		if (denom < 0.0001f)
-			denom = 0.0001f;
-		if (S->children[0] == child)
-			dwindle_set_first_fraction(S, (p_first - p_del) / denom);
-		else
-			dwindle_set_first_fraction(S, p_first / denom);
+	if (!parent)
+		return 0;
+	if (dwindle_is_split(parent)) {
+		for (int i = 0; i < 2; i++)
+			if (parent->children[i] == old) {
+				parent->children[i] = new_child;
+				if (new_child)
+					new_child->parent = parent;
+				return 1;
+			}
+	} else if (dwindle_is_tabbed(parent)) {
+		for (int i = 0; i < parent->ntabs; i++)
+			if (parent->tabs[i] == old) {
+				parent->tabs[i] = new_child;
+				if (new_child)
+					new_child->parent = parent;
+				return 1;
+			}
 	}
-
-	free(path);
-	free(p);
+	return 0;
 }
 
 
-/* Split n's box between its children, honoring the node's orientation. */
-static void
-dwindle_assign_children(DwindleNode *n, int gap)
+static int
+dwindle_add_tab(DwindleNode *t, DwindleNode *child)
 {
-	if (!n || !n->is_node)
-		return;
+	DwindleNode **tabs = realloc(t->tabs, (t->ntabs + 1) * sizeof(*tabs));
+	if (!tabs)
+		return 0;
+	t->tabs = tabs;
+	t->tabs[t->ntabs++] = child;
+	child->parent = t;
+	return 1;
+}
 
-	if (!n->split_top) {
-		int w1 = MAX(1, (int)(n->box.width / 2.0f * n->split_ratio) - gap / 2);
-		n->children[0]->box = (struct wlr_box){
-			n->box.x, n->box.y, w1, n->box.height
-		};
-		n->children[1]->box = (struct wlr_box){
-			n->box.x + w1 + gap, n->box.y,
-			MAX(1, n->box.width - w1 - gap), n->box.height
+
+/* Split a box into two children without ever exceeding its bounds. Zero-size
+ * children are hidden by the renderer instead of being inflated over their
+ * neighbours by the minimum frame size. */
+static void
+dwindle_split_box(struct wlr_box box, int split_top, float ratio, int gap,
+		struct wlr_box *a, struct wlr_box *b)
+{
+	if (!split_top) {
+		int usable = box.width - gap;
+		if (usable < 0)
+			usable = 0;
+
+		int w1 = (int)(usable * ratio * 0.5f);
+		if (w1 < 0)
+			w1 = 0;
+		if (w1 > usable)
+			w1 = usable;
+		int w2 = usable - w1;
+
+		*a = (struct wlr_box){box.x, box.y, w1, box.height};
+		*b = (struct wlr_box){
+			box.x + w1 + (usable > 0 ? gap : 0), box.y,
+			w2, box.height
 		};
 	} else {
-		int h1 = MAX(1, (int)(n->box.height / 2.0f * n->split_ratio) - gap / 2);
-		n->children[0]->box = (struct wlr_box){
-			n->box.x, n->box.y, n->box.width, h1
-		};
-		n->children[1]->box = (struct wlr_box){
-			n->box.x, n->box.y + h1 + gap,
-			n->box.width, MAX(1, n->box.height - h1 - gap)
+		int usable = box.height - gap;
+		if (usable < 0)
+			usable = 0;
+
+		int h1 = (int)(usable * ratio * 0.5f);
+		if (h1 < 0)
+			h1 = 0;
+		if (h1 > usable)
+			h1 = usable;
+		int h2 = usable - h1;
+
+		*a = (struct wlr_box){box.x, box.y, box.width, h1};
+		*b = (struct wlr_box){
+			box.x, box.y + h1 + (usable > 0 ? gap : 0),
+			box.width, h2
 		};
 	}
 }
 
 
-/*
- * Recursively distribute geometry downward from node n
- * gap is inner gap pixels between the two halves
- */
+static void
+dwindle_set_subtree_enabled(DwindleNode *n, int enabled, Monitor *m)
+{
+	if (!n)
+		return;
+	if (dwindle_is_leaf(n)) {
+		Client *c = n->client;
+		if (c && c->scene)
+			wlr_scene_node_set_enabled(&c->scene->node,
+					enabled && (VISIBLEON(c, m) || c->leaving));
+		return;
+	}
+	if (dwindle_is_split(n)) {
+		dwindle_set_subtree_enabled(n->children[0], enabled, m);
+		dwindle_set_subtree_enabled(n->children[1], enabled, m);
+		return;
+	}
+	for (int i = 0; i < n->ntabs; i++)
+		dwindle_set_subtree_enabled(n->tabs[i],
+				enabled && i == n->active_tab, m);
+}
 
+
+static void
+dwindle_layout_node(DwindleNode *n, int gap, Monitor *m, Client *focused,
+		int show_tabs, int in_tabs)
+{
+	if (!n)
+		return;
+
+	if (dwindle_is_leaf(n)) {
+		Client *c = n->client;
+		if (!c || c->isfullscreen)
+			return;
+		if (m)
+			client_update_titlebar(c, in_tabs);
+		if (n->box.width <= 0 || n->box.height <= 0
+				|| (m && !VISIBLEON(c, m))) {
+			if (c->scene)
+				wlr_scene_node_set_enabled(&c->scene->node, 0);
+			return;
+		}
+		resize(c, n->box, 0);
+		return;
+	}
+
+	if (dwindle_is_split(n)) {
+		dwindle_split_box(n->box, n->split_top, n->split_ratio, gap,
+				&n->children[0]->box, &n->children[1]->box);
+		dwindle_layout_node(n->children[0], gap, m, focused, show_tabs,
+				in_tabs);
+		dwindle_layout_node(n->children[1], gap, m, focused, show_tabs,
+				in_tabs);
+		return;
+	}
+
+	if (n->ntabs == 0)
+		return;
+
+	/* A tabbed node's active tab follows focus. */
+	if (focused) {
+		for (int i = 0; i < n->ntabs; i++)
+			if (dwindle_find_leaf(n->tabs[i], focused)) {
+				n->active_tab = i;
+				break;
+			}
+	}
+	if (n->active_tab < 0 || n->active_tab >= n->ntabs)
+		n->active_tab = 0;
+
+	int tab_h = 0;
+	if (m && show_tabs) {
+		tab_h = MIN(MAX(1, (int)cfg.appearance.titlebar_height),
+				MAX(1, n->box.height / 3));
+		if (tab_h >= n->box.height)
+			tab_h = MAX(0, n->box.height - 1);
+		dwindle_tabbar_update(n, m,
+				(struct wlr_box){n->box.x, n->box.y,
+					n->box.width, tab_h});
+	} else if (m) {
+		dwindle_tabbar_hide(n);
+	}
+
+	struct wlr_box content = {
+		n->box.x,
+		n->box.y + tab_h,
+		n->box.width,
+		MAX(0, n->box.height - tab_h),
+	};
+	for (int i = 0; i < n->ntabs; i++) {
+		n->tabs[i]->box = content;
+		dwindle_layout_node(n->tabs[i], gap, m, focused, show_tabs, 1);
+	}
+
+	if (m)
+		for (int i = 0; i < n->ntabs; i++)
+			dwindle_set_subtree_enabled(n->tabs[i],
+					i == n->active_tab, m);
+}
+
+
+/* Recursively distribute geometry downward from node n. */
 static void
 dwindle_recalc(DwindleNode *n, int gap)
 {
-	if (!n)
-		return;
-
-	if (!n->is_node) {
-		if (n->client && !n->client->isfullscreen)
-			resize(n->client, n->box, 0);
-		return;
-	}
-
-	/* split_top is sticky: it comes from the parent's splith/splitv (or
-	 * from splitclient() for a lone window) and is never re-derived from
-	 * the current box. */
-	dwindle_assign_children(n, gap);
-	dwindle_recalc(n->children[0], gap);
-	dwindle_recalc(n->children[1], gap);
+	dwindle_layout_node(n, gap, NULL, NULL, 0, 0);
 }
 
 
 /* Fit the tree root to the monitor work area and distribute geometry. */
 static void
-dwindle_relayout_root(DwindleNode *root, struct wlr_box area, int gap)
+dwindle_relayout(Monitor *m, int gap)
 {
-	if (!root)
+	DwindleNode **root = &m->dwindle_root[current_tag_idx(m)];
+
+	if (!*root)
 		return;
-	root->box = (struct wlr_box){
-		area.x + gap,
-		area.y + gap,
-		MAX(1, area.width  - 2 * gap),
-		MAX(1, area.height - 2 * gap),
+	(*root)->box = (struct wlr_box){
+		m->w.x + gap,
+		m->w.y + gap,
+		MAX(0, m->w.width  - 2 * gap),
+		MAX(0, m->w.height - 2 * gap),
 	};
-	dwindle_recalc(root, gap);
+	dwindle_layout_node(*root, gap, m, focustop(m), !monitor_tabbed(m), 0);
+}
+
+
+static void
+dwindle_refresh_tabbars(DwindleNode *n, Monitor *m)
+{
+	if (!n)
+		return;
+	if (dwindle_is_split(n)) {
+		dwindle_refresh_tabbars(n->children[0], m);
+		dwindle_refresh_tabbars(n->children[1], m);
+	} else if (dwindle_is_tabbed(n)) {
+		if (n->tabbar)
+			dwindle_tabbar_update(n, m, n->tabbar->area);
+		for (int i = 0; i < n->ntabs; i++)
+			dwindle_refresh_tabbars(n->tabs[i], m);
+	}
+}
+
+
+static void
+dwindle_hide_tabbars(DwindleNode *n)
+{
+	if (!n)
+		return;
+	if (dwindle_is_split(n)) {
+		dwindle_hide_tabbars(n->children[0]);
+		dwindle_hide_tabbars(n->children[1]);
+	} else if (dwindle_is_tabbed(n)) {
+		dwindle_tabbar_hide(n);
+		for (int i = 0; i < n->ntabs; i++)
+			dwindle_hide_tabbars(n->tabs[i]);
+	}
+}
+
+
+static DwindleNode *
+dwindle_tabbed_ancestor(Client *c)
+{
+	if (!c || !c->mon)
+		return NULL;
+	DwindleNode *root = c->mon->dwindle_root[current_tag_idx(c->mon)];
+	DwindleNode *leaf = dwindle_find_leaf(root, c);
+
+	for (DwindleNode *n = leaf ? leaf->parent : NULL; n; n = n->parent)
+		if (dwindle_is_tabbed(n))
+			return n;
+	return NULL;
+}
+
+
+static void
+dwindle_refresh_tabbar_for(Client *c)
+{
+	if (!c || !c->mon)
+		return;
+	DwindleNode *root = c->mon->dwindle_root[current_tag_idx(c->mon)];
+	DwindleNode *leaf = dwindle_find_leaf(root, c);
+
+	for (DwindleNode *n = leaf ? leaf->parent : NULL; n; n = n->parent)
+		if (dwindle_is_tabbed(n) && n->tabbar)
+			dwindle_tabbar_update(n, c->mon, n->tabbar->area);
+}
+
+
+static void
+dwindle_focus_changed(Monitor *m, Client *c)
+{
+	if (!m || !c)
+		return;
+	DwindleNode *root = m->dwindle_root[current_tag_idx(m)];
+	DwindleNode *leaf = dwindle_find_leaf(root, c);
+
+	if (!leaf)
+		return;
+	for (DwindleNode *n = leaf->parent; n; n = n->parent) {
+		if (!dwindle_is_tabbed(n))
+			continue;
+		for (int i = 0; i < n->ntabs; i++)
+			if (dwindle_find_leaf(n->tabs[i], c)) {
+				n->active_tab = i;
+				break;
+			}
+	}
+	dwindle_set_subtree_enabled(root, 1, m);
+	dwindle_refresh_tabbars(root, m);
+}
+
+
+/* Build a binary split tree from an ordered tab list. */
+static DwindleNode *
+dwindle_build_split(DwindleNode **tabs, int count, int split_top,
+		float first_ratio, DwindleNode *parent)
+{
+	if (count <= 0)
+		return NULL;
+	if (count == 1) {
+		tabs[0]->parent = parent;
+		return tabs[0];
+	}
+
+	DwindleNode *node = dwindle_new_node(DWINDLE_SPLIT);
+	node->parent = parent;
+	node->split_top = split_top;
+	node->split_ratio = first_ratio;
+	node->children[0] = tabs[0];
+	tabs[0]->parent = node;
+	node->children[1] = dwindle_build_split(tabs + 1, count - 1, split_top,
+			1.0f, node);
+	return node;
+}
+
+
+/* Turn a tabbed node back into dwindle splits. top < 0 keeps the remembered
+ * direction; otherwise it is the direction requested by split(). */
+static void
+dwindle_untab(DwindleNode **root, DwindleNode *t, int top)
+{
+	if (!t || !dwindle_is_tabbed(t))
+		return;
+
+	DwindleNode *parent = t->parent;
+	DwindleNode *new_root;
+	int split_top = top >= 0 ? top : t->split_top;
+
+	if (t->ntabs == 0) {
+		if (parent)
+			dwindle_replace_child(parent, t, NULL);
+		else
+			*root = NULL;
+		free(t->tabs);
+		t->tabs = NULL;
+		dwindle_tabbar_destroy(t);
+		free(t);
+		return;
+	}
+
+	if (t->ntabs == 1) {
+		new_root = t->tabs[0];
+		new_root->parent = parent;
+	} else {
+		new_root = dwindle_build_split(t->tabs, t->ntabs, split_top,
+				t->split_ratio, parent);
+	}
+
+	if (parent)
+		dwindle_replace_child(parent, t, new_root);
+	else
+		*root = new_root;
+
+	free(t->tabs);
+	t->tabs = NULL;
+	t->ntabs = 0;
+	dwindle_tabbar_destroy(t);
+	free(t);
+}
+
+
+/* Wrap a leaf or split node in a tabbed container. */
+static int
+dwindle_make_tabbed(DwindleNode **root, DwindleNode *node, Client *focused)
+{
+	if (!node || dwindle_is_tabbed(node))
+		return 0;
+
+	DwindleNode *parent = node->parent;
+
+	if (dwindle_is_split(node)) {
+		DwindleNode *a = node->children[0];
+		DwindleNode *b = node->children[1];
+
+		node->kind = DWINDLE_TABBED;
+		node->children[0] = node->children[1] = NULL;
+		node->tabs = ecalloc(2, sizeof(*node->tabs));
+		node->tabs[0] = a;
+		node->tabs[1] = b;
+		node->ntabs = 2;
+		a->parent = b->parent = node;
+		node->active_tab = (focused && dwindle_find_leaf(b, focused)) ? 1 : 0;
+		return 1;
+	}
+
+	/* A lone leaf gets a one-tab container so the next window joins it. */
+	DwindleNode *t = dwindle_new_node(DWINDLE_TABBED);
+	t->box = node->box;
+	t->parent = parent;
+	t->split_top = node->split_top;
+	t->split_ratio = node->split_ratio;
+	t->tabs = ecalloc(1, sizeof(*t->tabs));
+	t->tabs[0] = node;
+	t->ntabs = 1;
+	t->active_tab = 0;
+	node->parent = t;
+
+	if (parent)
+		dwindle_replace_child(parent, node, t);
+	else
+		*root = t;
+	return 1;
+}
+
+
+static void
+dwindle_toggle_tabbed(Client *c)
+{
+	if (!c || !c->mon || c->isfloating || c->isfullscreen)
+		return;
+	Monitor *m = c->mon;
+	DwindleNode **root = &m->dwindle_root[current_tag_idx(m)];
+	DwindleNode *leaf = dwindle_find_leaf(*root, c);
+
+	if (!leaf)
+		return;
+
+	DwindleNode *parent = leaf->parent;
+	if (parent && dwindle_is_tabbed(parent))
+		dwindle_untab(root, parent, -1);
+	else if (parent)
+		dwindle_make_tabbed(root, parent, c);
+	else
+		dwindle_make_tabbed(root, leaf, c);
+
+	monitor_update_titlebars(m);
+	arrange(m);
 }
 
 
@@ -308,31 +585,28 @@ dwindle_insert_at_edge(DwindleNode **root, Client *new_c, Client *target, Dwindl
 	if (!opening_on)
 		return 0;
 
-	DwindleNode *new_leaf  = dwindle_new_node();
-	new_leaf->client  = new_c;
-	new_leaf->is_node = 0;
-
-	DwindleNode *new_parent = dwindle_new_node();
-	new_parent->is_node     = 1;
-	new_parent->box         = opening_on->box;
-	new_parent->parent      = opening_on->parent;
+	DwindleNode *new_leaf = dwindle_new_leaf(new_c);
+	DwindleNode *new_parent = dwindle_new_node(DWINDLE_SPLIT);
+	new_parent->box = opening_on->box;
+	new_parent->parent = opening_on->parent;
 
 	int new_c_first = (edge == EDGE_LEFT || edge == EDGE_TOP);
-	new_parent->split_top   = (edge == EDGE_TOP || edge == EDGE_BOTTOM);
-	new_parent->split_fixed = 1;
+	new_parent->split_top = (edge == EDGE_TOP || edge == EDGE_BOTTOM);
 	new_parent->children[new_c_first ? 0 : 1] = new_leaf;
 	new_parent->children[new_c_first ? 1 : 0] = opening_on;
-	new_leaf->split_top   = new_parent->split_top;
+	new_leaf->split_top = new_parent->split_top;
 	opening_on->split_top = new_parent->split_top;
 
 	opening_on->parent = new_parent;
-	new_leaf->parent   = new_parent;
+	new_leaf->parent = new_parent;
 
 	if (new_parent->parent) {
-		if (new_parent->parent->children[0] == opening_on)
-			new_parent->parent->children[0] = new_parent;
-		else
-			new_parent->parent->children[1] = new_parent;
+		if (!dwindle_replace_child(new_parent->parent, opening_on, new_parent)) {
+			opening_on->parent = new_parent->parent;
+			free(new_leaf);
+			free(new_parent);
+			return 0;
+		}
 	} else {
 		*root = new_parent;
 	}
@@ -341,16 +615,13 @@ dwindle_insert_at_edge(DwindleNode **root, Client *new_c, Client *target, Dwindl
 
 
 /*
- * Insert new_c into the tree, bisecting the focused client's node
- * It falls back to the first leaf if focused is NULL or not in the tree
+ * Insert new_c into the tree. If the target's parent is tabbed, the new
+ * window becomes another tab; otherwise it bisects the focused tile.
  */
-
 static void
 dwindle_insert(DwindleNode **root, Client *new_c, Client *focused, DwindleHint *hint)
 {
-	DwindleNode *new_leaf  = dwindle_new_node();
-	new_leaf->client  = new_c;
-	new_leaf->is_node = 0;
+	DwindleNode *new_leaf = dwindle_new_leaf(new_c);
 
 	if (!*root) {
 		*root = new_leaf;
@@ -362,42 +633,43 @@ dwindle_insert(DwindleNode **root, Client *new_c, Client *focused, DwindleHint *
 	if (!opening_on)
 		opening_on = dwindle_first_leaf(*root);
 
-	/* In Sway, a new window joins the focused container's splith/splitv
-	 * block as its last child. A lone window keeps the direction chosen
-	 * by splitclient() until it gets a parent. */
-	int split_top = opening_on->parent
-		? opening_on->parent->split_top
-		: opening_on->split_top;
-	float first_fraction = dwindle_reserve_split(opening_on, split_top);
+	DwindleNode *parent = opening_on->parent;
+	if (parent && dwindle_is_tabbed(parent)) {
+		if (!dwindle_add_tab(parent, new_leaf)) {
+			free(new_leaf);
+			return;
+		}
+		new_leaf->split_top = parent->split_top;
+		parent->active_tab = parent->ntabs - 1;
+		return;
+	}
 
+	int split_top = parent ? parent->split_top : opening_on->split_top;
 	if (hint) {
 		hint->old_box = opening_on->box;
 		hint->edge = split_top ? EDGE_BOTTOM : EDGE_RIGHT;
 	}
 
-	DwindleNode *new_parent   = dwindle_new_node();
-	new_parent->is_node       = 1;
-	new_parent->box           = opening_on->box;
-	new_parent->parent        = opening_on->parent;
-	new_parent->split_top     = split_top;
-	new_parent->split_fixed   = 1;
-	new_parent->split_ratio   = first_fraction * 2.0f;
-	new_parent->children[0]   = opening_on;
-	new_parent->children[1]   = new_leaf;
-
-	/* The direction is sticky; both leaves carry it so the next insert
-	 * next to either one keeps the same axis. */
+	DwindleNode *new_parent = dwindle_new_node(DWINDLE_SPLIT);
+	new_parent->box = opening_on->box;
+	new_parent->parent = parent;
+	new_parent->split_top = split_top;
+	new_parent->children[0] = opening_on;
+	new_parent->children[1] = new_leaf;
 	opening_on->split_top = split_top;
-	new_leaf->split_top   = split_top;
+	new_leaf->split_top = split_top;
 
 	opening_on->parent = new_parent;
-	new_leaf->parent   = new_parent;
+	new_leaf->parent = new_parent;
 
-	if (new_parent->parent) {
-		if (new_parent->parent->children[0] == opening_on)
-			new_parent->parent->children[0] = new_parent;
-		else
-			new_parent->parent->children[1] = new_parent;
+	if (parent) {
+		if (!dwindle_replace_child(parent, opening_on, new_parent)) {
+			/* Should not happen; keep the old tree intact. */
+			opening_on->parent = parent;
+			free(new_leaf);
+			free(new_parent);
+			return;
+		}
 	} else {
 		*root = new_parent;
 	}
@@ -405,7 +677,8 @@ dwindle_insert(DwindleNode **root, Client *new_c, Client *focused, DwindleHint *
 
 
 /*
- * Remove client c from the tree, promoting its sibling upward.
+ * Remove client c from the tree, promoting its sibling or collapsing the
+ * containing tab group.
  */
 
 static void
@@ -421,32 +694,76 @@ dwindle_remove_leaf(DwindleNode **root, DwindleNode *leaf, DwindleHint *hint)
 		return;
 	}
 
-	int leaf_is_first = (parent->children[0] == leaf);
-	DwindleNode *sibling    = leaf_is_first
-		? parent->children[1] : parent->children[0];
-	DwindleNode *grandparent = parent->parent;
+	if (dwindle_is_split(parent)) {
+		int leaf_is_first = (parent->children[0] == leaf);
+		DwindleNode *sibling = leaf_is_first
+			? parent->children[1] : parent->children[0];
+		DwindleNode *grandparent = parent->parent;
 
-	dwindle_reclaim_space(parent, leaf);
+		if (hint) {
+			hint->old_box = sibling->box;
+			hint->edge = parent->split_top
+				? (leaf_is_first ? EDGE_TOP : EDGE_BOTTOM)
+				: (leaf_is_first ? EDGE_LEFT : EDGE_RIGHT);
+		}
 
-	if (hint) {
-		hint->old_box = sibling->box;
-		hint->edge = parent->split_top
-			? (leaf_is_first ? EDGE_TOP    : EDGE_BOTTOM)
-			: (leaf_is_first ? EDGE_LEFT   : EDGE_RIGHT);
-	}
-
-	sibling->parent = grandparent;
-	if (grandparent) {
-		if (grandparent->children[0] == parent)
-			grandparent->children[0] = sibling;
+		if (grandparent)
+			dwindle_replace_child(grandparent, parent, sibling);
 		else
-			grandparent->children[1] = sibling;
-	} else {
-		*root = sibling;
+			*root = sibling;
+		sibling->parent = grandparent;
+
+		free(leaf);
+		free(parent);
+		return;
 	}
 
+	/* Tabbed parent: remove one tab entry. */
+	int idx = -1;
+	for (int i = 0; i < parent->ntabs; i++)
+		if (parent->tabs[i] == leaf) {
+			idx = i;
+			break;
+		}
+	if (idx < 0) {
+		free(leaf);
+		return;
+	}
+
+	memmove(&parent->tabs[idx], &parent->tabs[idx + 1],
+			(parent->ntabs - idx - 1) * sizeof(*parent->tabs));
+	parent->ntabs--;
 	free(leaf);
-	free(parent);
+
+	if (parent->active_tab >= parent->ntabs && parent->ntabs > 0)
+		parent->active_tab = parent->ntabs - 1;
+
+	if (parent->ntabs == 0) {
+		DwindleNode *grandparent = parent->parent;
+		if (grandparent)
+			dwindle_replace_child(grandparent, parent, NULL);
+		else
+			*root = NULL;
+		free(parent->tabs);
+		parent->tabs = NULL;
+		dwindle_tabbar_destroy(parent);
+		free(parent);
+	} else if (parent->ntabs == 1) {
+		/* Collapse a one-tab container into its remaining child. */
+		DwindleNode *child = parent->tabs[0];
+		DwindleNode *grandparent = parent->parent;
+
+		if (grandparent)
+			dwindle_replace_child(grandparent, parent, child);
+		else
+			*root = child;
+		child->parent = grandparent;
+
+		free(parent->tabs);
+		parent->tabs = NULL;
+		dwindle_tabbar_destroy(parent);
+		free(parent);
+	}
 }
 
 
@@ -526,8 +843,12 @@ dwindle(Monitor *m)
 			n++;
 	}
 
-	if (n == 0)
+	if (n == 0) {
+		/* Keep the tree so a window can return from floating in place,
+		 * but do not leave its tab bars floating over the desktop. */
+		dwindle_hide_tabbars(m->dwindle_root[current_tag_idx(m)]);
 		return;
+	}
 
 	e = (m->gaps && !(cfg.appearance.smart_gaps && n == 1)) ? (int)cfg.appearance.gaps : 0;
 
@@ -557,7 +878,7 @@ dwindle(Monitor *m)
 		}
 	}
 
-	dwindle_relayout_root(*root, m->w, e);
+	dwindle_relayout(m, e);
 }
 
 
@@ -577,7 +898,7 @@ dwindle_move_to_edge(Client *a, Client *b, DwindleEdge edge)
 		return 0; /* shouldn't happen (b was just confirmed present above) */
 
 	int e = (b->mon->gaps && cfg.appearance.gaps) ? (int)cfg.appearance.gaps : 0;
-	dwindle_relayout_root(*root, b->mon->w, e);
+	dwindle_relayout(b->mon, e);
 
 	focusclient(a, 1);
 	printstatus();

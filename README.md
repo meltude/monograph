@@ -10,9 +10,9 @@ floating windows and fullscreen views remain available for everyone
 ## Features
 
 - Cursor-aware dwindle tiling and directional focus
-- Dwindle and tabbed layouts, with a clickable tab bar
+- Dwindle and tabbed layouts, with clickable tab bars and nested tab groups
 - Sway-style server-side titlebars rendered with Pango/Cairo
-- Splith/Splithw and resize mode from i3wm/swaywm
+- Splith/splitv and resize mode from i3wm/swaywm
 - Split orientation (`vertical`/`horizontal`/`toggle`) for focused tile pairs
 - Move tiled windows across the tree or to adjacent outputs; float keeps size
 - Drag-to-rearrange tiles with edge placement preview

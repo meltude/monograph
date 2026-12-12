@@ -215,9 +215,8 @@ monograph.action("split", "toggle")
 
 The direction is sticky: a new window joins the focused tile's splith/splitv
 block as its last child, so `split vertical` followed by opening windows keeps
-stacking them below. Siblings in the same block share its space equally (1/N),
-like Sway's containers, instead of each new window halving the previous one.
-Removing one gives its share back to the remaining siblings.
+stacking them below. Dwindle then halves the focused tile, so later windows in
+a long stack get progressively smaller until you split or tab them.
 
 The split ratio (set by resize mode or pointer resize) is preserved when the
 axis flips, so switching a tuned pair between horizontal and vertical does not
@@ -226,6 +225,22 @@ for the next window. `split` does nothing when the focused client is floating
 or fullscreen, or the argument is unknown. Split axes are never re-derived from
 the current geometry, so resizing, closing, or moving windows between monitors
 does not silently swap rows and columns.
+
+### `tabbed`
+
+Toggle the focused container into or out of a tabbed group:
+
+```lua
+monograph.action("tabbed")
+```
+
+A tabbed group stacks its children in one client area and draws its own tab
+bar. Groups can be nested inside dwindle splits, and a tab can itself contain
+a split subtree. New windows opened next to a tab join that group as another
+tab; use `split horizontal` or `split vertical` on a tabbed group to turn it
+back into real splits. `setlayout` still switches the whole monitor between
+the dwindle and tabbed layouts; this action works inside dwindle. The example
+config binds it to `logo+ctrl+w`.
 
 ### `togglegaps`
 

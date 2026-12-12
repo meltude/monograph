@@ -65,7 +65,8 @@ monograph.bind("logo+return", monograph.spawn(terminal))
   `"dwl"` for the legacy field-per-line protocol.
 - Colors: `0xRRGGBBAA`, or a `"#RRGGBB"` / `"#RRGGBBAA"` string.
 - `appearance.titlebar = true`: draw server-side titlebars for managed tiled and
-  floating windows (default `false`). The tabbed layout always draws a tab bar.
+  floating windows (default `false`). The tabbed layout and nested tab groups
+  always draw a tab bar.
 - `appearance.titlebar_height`: titlebar and tab-bar height in pixels (default
   `24`).
 - `appearance.font`: Pango font description for titlebars and tabs (default

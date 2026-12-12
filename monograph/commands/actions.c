@@ -349,6 +349,9 @@ dispatch_action(const char *action, const char (*args)[CFG_MAX_STRLEN], int narg
 		splitclient(kind);
 		break;
 	}
+	case ActionTabbed:
+		dwindle_toggle_tabbed(focustop(selmon));
+		break;
 	case ActionChvt:
 		if (a0 && !parse_uint_arg(a0, &arg.ui)) {
 			fprintf(stderr, "monograph: invalid VT '%s'\n", a0);

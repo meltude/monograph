@@ -310,8 +310,10 @@ setclassx11(struct wl_listener *listener, void *data)
 
 	x11_update_float_type(c);
 	titlebar_update_title(c);
-	if (c->mon)
+	if (c->mon) {
 		tabbar_refresh(c->mon);
+		dwindle_refresh_tabbar_for(c);
+	}
 	printstatus();
 }
 

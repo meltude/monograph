@@ -299,8 +299,12 @@ focusclient(Client *c, int lift)
 		return;
 	}
 
-	if (c->mon && monitor_tabbed(c->mon))
-		tabbed_focus_changed(c->mon);
+	if (c->mon) {
+		if (monitor_tabbed(c->mon))
+			tabbed_focus_changed(c->mon);
+		else
+			dwindle_focus_changed(c->mon, c);
+	}
 
 	/* Change cursor surface */
 	motionnotify(0, NULL, 0, 0, 0, 0);
@@ -358,6 +362,30 @@ focusdir(const Arg *arg)
 				? -1 : 1;
 		tabbed_focus_step(selmon, dir);
 		return;
+	}
+
+	/* Left/right in a nested tab group walks the tabs directly. */
+	DwindleNode *tabbed = dwindle_tabbed_ancestor(sel);
+	if (tabbed && (arg->i == WLR_DIRECTION_LEFT
+			|| arg->i == WLR_DIRECTION_RIGHT)) {
+		DwindleNode *leaf = dwindle_find_leaf(tabbed, sel);
+		if (leaf && leaf->parent == tabbed) {
+			int idx = -1;
+			for (int i = 0; i < tabbed->ntabs; i++)
+				if (tabbed->tabs[i] == leaf) {
+					idx = i;
+					break;
+				}
+			int next = idx + (arg->i == WLR_DIRECTION_LEFT ? -1 : 1);
+			if (idx >= 0 && next >= 0 && next < tabbed->ntabs) {
+				DwindleNode *target =
+					dwindle_first_leaf(tabbed->tabs[next]);
+				if (target && target->client) {
+					focusclient(target->client, 1);
+					return;
+				}
+			}
+		}
 	}
 
 	client_center(sel, &sx, &sy);
@@ -568,7 +596,11 @@ resize(Client *c, struct wlr_box geo, int interact)
 
 	client_set_bounds(c, geo.width, geo.height);
 	c->geom = geo;
-	applybounds(c, bbox);
+	/* Tiled geometry is authoritative. applybounds() enforces the minimum
+	 * frame size, which would make a 1px tile expand over its neighbour
+	 * when a dwindle tree gets very deep. Floating windows still clamp. */
+	if (c->isfloating || client_is_unmanaged(c))
+		applybounds(c, bbox);
 
 	/* Pointer moves and resizes follow the pointer directly so the dragged
 	 * edge tracks it without a 300 ms lag. Layout changes, fullscreen
@@ -586,7 +618,8 @@ resize(Client *c, struct wlr_box geo, int interact)
 	}
 
 	/* this is a no-op if size hasn't changed */
-	c->resize = client_set_size(c, c->geom.width - 2 * c->bw,
+	c->resize = client_set_size(c,
+			MAX(1, c->geom.width - 2 * (int)c->bw),
 			MAX(1, c->geom.height - 2 * (int)c->bw - c->tb));
 	client_render(c);
 }
@@ -648,7 +681,7 @@ resize_tiled_client(Client *c, uint32_t axis, int amount, int unit)
 	parent->split_fixed = 1;
 
 	gap = (m->gaps && cfg.appearance.gaps) ? (int)cfg.appearance.gaps : 0;
-	dwindle_relayout_root(root, m->w, gap);
+	dwindle_relayout(m, gap);
 	return 1;
 }
 
@@ -818,7 +851,7 @@ moveclient(int direction, int amount)
 static void
 reorient_dwindle_block(DwindleNode *n, int old_top, int new_top)
 {
-	if (!n || !n->is_node || n->split_top != old_top)
+	if (!dwindle_is_split(n) || n->split_top != old_top)
 		return;
 	n->split_top = new_top;
 	n->split_fixed = 1;
@@ -857,11 +890,21 @@ splitclient(int kind)
 	/* The direction is sticky for the next window too, including when the
 	 * focused client is the only tile and has no split parent yet. */
 	leaf->split_top = top;
+
+	if (parent && dwindle_is_tabbed(parent)) {
+		/* split inside a tab group turns that group into real splits. */
+		dwindle_untab(&m->dwindle_root[current_tag_idx(m)], parent, top);
+		monitor_update_titlebars(m);
+		arrange(m);
+		return;
+	}
+
 	if (parent) {
 		int old_top = parent->split_top;
 		DwindleNode *block = parent;
 
-		while (block->parent && block->parent->split_top == old_top)
+		while (dwindle_is_split(block->parent)
+				&& block->parent->split_top == old_top)
 			block = block->parent;
 		if (top != old_top)
 			reorient_dwindle_block(block, old_top, top);
@@ -869,7 +912,7 @@ splitclient(int kind)
 	}
 
 	gap = (m->gaps && cfg.appearance.gaps) ? (int)cfg.appearance.gaps : 0;
-	dwindle_relayout_root(root, m->w, gap);
+	dwindle_relayout(m, gap);
 }
 
 
@@ -1067,6 +1110,33 @@ swapdir(const Arg *arg)
 		return tabbed_swap_step(selmon, dir);
 	}
 
+	/* Reorder a direct tab instead of swapping across the shared box. */
+	DwindleNode *tabbed = dwindle_tabbed_ancestor(sel);
+	if (tabbed && (arg->i == WLR_DIRECTION_LEFT
+			|| arg->i == WLR_DIRECTION_RIGHT)) {
+		DwindleNode *leaf = dwindle_find_leaf(tabbed, sel);
+		if (leaf && leaf->parent == tabbed) {
+			int idx = -1;
+			for (int i = 0; i < tabbed->ntabs; i++)
+				if (tabbed->tabs[i] == leaf) {
+					idx = i;
+					break;
+				}
+			int other_idx = idx
+					+ (arg->i == WLR_DIRECTION_LEFT ? -1 : 1);
+			if (idx >= 0 && other_idx >= 0 && other_idx < tabbed->ntabs) {
+				DwindleNode *tmp = tabbed->tabs[idx];
+				tabbed->tabs[idx] = tabbed->tabs[other_idx];
+				tabbed->tabs[other_idx] = tmp;
+				tabbed->active_tab = other_idx;
+				arrange(selmon);
+				focusclient(sel, 1);
+				printstatus();
+				return 1;
+			}
+		}
+	}
+
 	client_center(sel, &sx, &sy);
 
 	wl_list_for_each(c, &clients, link) {
@@ -1103,13 +1173,7 @@ swapdir(const Arg *arg)
 				leaf_sel->client   = other;
 				leaf_other->client = sel;
 				int e = (selmon->gaps && cfg.appearance.gaps) ? (int)cfg.appearance.gaps : 0;
-				(*root)->box = (struct wlr_box){
-					selmon->w.x + e,
-					selmon->w.y + e,
-					MAX(1, selmon->w.width  - 2 * e),
-					MAX(1, selmon->w.height - 2 * e),
-				};
-				dwindle_recalc(*root, e);
+				dwindle_relayout(selmon, e);
 			}
 		}
 	} else {
@@ -1143,13 +1207,17 @@ swaptiled(Client *a, Client *b)
 			la->client = b;
 			lb->client = a;
 			int e = (m->gaps && cfg.appearance.gaps) ? (int)cfg.appearance.gaps : 0;
-			(*root)->box = (struct wlr_box){
-				m->w.x + e,
-				m->w.y + e,
-				MAX(1, m->w.width  - 2 * e),
-				MAX(1, m->w.height - 2 * e),
-			};
-			dwindle_recalc(*root, e);
+			if (i == current_tag_idx(m)) {
+				dwindle_relayout(m, e);
+			} else {
+				(*root)->box = (struct wlr_box){
+					m->w.x + e,
+					m->w.y + e,
+					MAX(1, m->w.width  - 2 * e),
+					MAX(1, m->w.height - 2 * e),
+				};
+				dwindle_recalc(*root, e);
+			}
 		}
 	}
 
@@ -1241,8 +1309,10 @@ updatetitle(struct wl_listener *listener, void *data)
 	Client *c = wl_container_of(listener, c, set_title);
 
 	titlebar_update_title(c);
-	if (c->mon)
+	if (c->mon) {
 		tabbar_refresh(c->mon);
+		dwindle_refresh_tabbar_for(c);
+	}
 	if (c == focustop(c->mon))
 		printstatus();
 }

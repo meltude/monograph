@@ -96,6 +96,8 @@ monograph.bind("logo+c", monograph.move_center())
 -- the tab bar switch between tiled windows; the tree is kept for going back.
 monograph.bind("logo+d", monograph.layout("0"))
 monograph.bind("logo+w", monograph.layout("1"))
+-- Turn the focused dwindle container into a nested tab group and back.
+monograph.bind("logo+ctrl+w", monograph.tabbed())
 
 -- Modal resize mode, Sway-style. Press logo+r, then h/j/k/l to resize.
 monograph.bind("logo+r", monograph.mode("resize"))

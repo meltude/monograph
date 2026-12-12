@@ -294,6 +294,21 @@ client_is_csd(Client *c)
 	return 0;
 }
 
+/* Update the per-window titlebar height. `in_tabs` lets the layout pass its
+ * actual nesting state instead of searching the tree for every leaf. */
+static inline void
+client_update_titlebar(Client *c, int in_tabs)
+{
+	int border = !c->isfullscreen && !client_is_unmanaged(c)
+			&& !client_is_csd(c);
+	int titlebar = cfg.appearance.titlebar && border
+			&& !monitor_tabbed(c->mon) && !in_tabs;
+
+	c->tb = titlebar ? (int)cfg.appearance.titlebar_height : 0;
+	if (c->titlebar)
+		wlr_scene_node_set_enabled(&c->titlebar->node, c->tb > 0);
+}
+
 /* Server-side border widths for the current state. Override-redirect and
  * client-side-decorated X11 windows, and fullscreen windows, get none. */
 static inline void
@@ -301,15 +316,11 @@ client_update_borders(Client *c)
 {
 	int border = !c->isfullscreen && !client_is_unmanaged(c)
 			&& !client_is_csd(c);
-	int titlebar = cfg.appearance.titlebar && border
-			&& !monitor_tabbed(c->mon);
 
 	c->ibw = border ? cfg.appearance.inner_border_px : 0;
 	c->obw = border ? cfg.appearance.outer_border_px : 0;
 	c->bw = c->ibw + c->obw;
-	c->tb = titlebar ? (int)cfg.appearance.titlebar_height : 0;
-	if (c->titlebar)
-		wlr_scene_node_set_enabled(&c->titlebar->node, c->tb > 0);
+	client_update_titlebar(c, dwindle_tabbed_ancestor(c) != NULL);
 }
 
 static inline void

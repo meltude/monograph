@@ -265,3 +265,136 @@ tabbed_focus_changed(Monitor *m)
 	}
 	tabbar_refresh(m);
 }
+
+
+/* Per-container tab bars used by nested tabbed groups inside dwindle. */
+
+static void
+dwindle_tabbar_clear(DwindleTabBar *bar)
+{
+	Tab *tab, *tmp;
+
+	if (!bar)
+		return;
+	wl_list_for_each_safe(tab, tmp, &bar->tabs, link) {
+		wl_list_remove(&tab->link);
+		wlr_scene_node_destroy(&tab->tree->node);
+		free(tab);
+	}
+}
+
+
+static void
+dwindle_tabbar_hide(DwindleNode *n)
+{
+	if (!n || !n->tabbar)
+		return;
+	dwindle_tabbar_clear(n->tabbar);
+	wlr_scene_node_set_enabled(&n->tabbar->tree->node, 0);
+}
+
+
+static void
+dwindle_tabbar_destroy(DwindleNode *n)
+{
+	if (!n || !n->tabbar)
+		return;
+	dwindle_tabbar_clear(n->tabbar);
+	wlr_scene_node_destroy(&n->tabbar->tree->node);
+	free(n->tabbar);
+	n->tabbar = NULL;
+}
+
+
+static void
+dwindle_tabbar_update(DwindleNode *n, Monitor *m, struct wlr_box area)
+{
+	Client *focused;
+
+	if (!n || !dwindle_is_tabbed(n) || !m)
+		return;
+	if (!n->tabbar) {
+		n->tabbar = calloc(1, sizeof(*n->tabbar));
+		if (!n->tabbar)
+			return;
+		wl_list_init(&n->tabbar->tabs);
+		n->tabbar->tree = wlr_scene_tree_create(layers[LyrTile]);
+		if (!n->tabbar->tree) {
+			free(n->tabbar);
+			n->tabbar = NULL;
+			return;
+		}
+	}
+
+	DwindleTabBar *bar = n->tabbar;
+	bar->area = area;
+	dwindle_tabbar_clear(bar);
+
+	if (monitor_tabbed(m) || n->ntabs == 0
+			|| area.width <= 0 || area.height <= 0) {
+		wlr_scene_node_set_enabled(&bar->tree->node, 0);
+		return;
+	}
+
+	wlr_scene_node_set_position(&bar->tree->node, area.x, area.y);
+	wlr_scene_node_set_enabled(&bar->tree->node, 1);
+	focused = focustop(m);
+
+	int x = 0;
+	for (int i = 0; i < n->ntabs; i++) {
+		DwindleNode *rep = dwindle_first_leaf(n->tabs[i]);
+		Client *c = rep ? rep->client : NULL;
+		int tab_w = area.width / n->ntabs;
+		int text_w;
+		float bg_color[4], straight[4];
+		struct wlr_scene_tree *tree;
+		struct wlr_scene_rect *bg;
+		MonoText *text;
+		Tab *tab;
+		int is_focused;
+
+		if (!c) {
+			x += tab_w;
+			continue;
+		}
+		if (i == n->ntabs - 1)
+			tab_w = area.width - x;
+		is_focused = focused && dwindle_find_leaf(n->tabs[i], focused);
+
+		tab = calloc(1, sizeof(*tab));
+		if (!tab) {
+			x += tab_w;
+			continue;
+		}
+		tree = wlr_scene_tree_create(bar->tree);
+		if (!tree) {
+			free(tab);
+			x += tab_w;
+			continue;
+		}
+		tree->node.data = c;
+		tab->tree = tree;
+		tab->client = c;
+
+		color_apply_opacity(c->isurgent ? cfg.appearance.inner_urgent_color
+				: is_focused ? cfg.appearance.titlebar_focus_bg
+				: cfg.appearance.titlebar_bg, bg_color, 1.0);
+		bg = wlr_scene_rect_create(tree, MAX(1, tab_w), area.height, bg_color);
+		wlr_scene_node_set_position(&bg->node, 0, 0);
+
+		color_unpremultiply(c->isurgent || is_focused
+				? cfg.appearance.titlebar_focus_fg
+				: cfg.appearance.titlebar_fg, straight);
+		text_w = MAX(1, tab_w - 2 * TITLEBAR_PADDING);
+		text = mono_text_create(tree, client_label(c), straight,
+				area.height, text_w);
+		if (text)
+			wlr_scene_node_set_position(&text->node->node,
+					TITLEBAR_PADDING, 0);
+
+		wlr_scene_node_set_position(&tree->node, x, 0);
+		wl_list_insert(&bar->tabs, &tab->link);
+		x += tab_w;
+	}
+	wlr_scene_node_raise_to_top(&bar->tree->node);
+}
