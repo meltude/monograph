@@ -124,10 +124,14 @@ nix develop -c make check
 - Lua actions added: `resize` (`grow`/`shrink`/`set`, axes, `px`/`ppt`),
   `move` (`left|right|up|down [amount] [px]`, `center`, `workspace <mask>`,
   `output <dir>`), `split` (`horizontal`/`vertical`/`toggle`), and `mode`.
-  `split` reorients the focused tile's dwindle parent and pins the pair so the
-  next window opened next to it uses that orientation; resize and edge-drop
-  pinning do not affect insertion. A tuned `split_ratio` is preserved when the
-  axis flips. Stacked layout and `split none` are intentionally unsupported.
+  `split` sets the focused leaf's sticky splith/splitv direction, reorients
+  its parent, and pins the pair so the next window opened next to it uses that
+  orientation. New windows join the parent's direction block as the last child
+  and share it 1/N, Sway-style; removal redistributes the freed fraction.
+  Split axes are never re-derived from aspect, so resizes, closes, and monitor
+  changes cannot flip a subtree. A user-resized `split_ratio` is preserved when
+  the axis flips. Stacked layout and `split none` are intentionally
+  unsupported.
   The example config binds `logo+r` to an active resize mode with `h/j/k/l`
   and arrow keys, `logo+d` for dwindle, and `logo+w` for tabbed.
 - Tests include source directly: `tests/animation.c` includes

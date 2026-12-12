@@ -314,8 +314,8 @@ struct DwindleNode {
 	struct wlr_box box;
 	float          split_ratio;
 	int            split_top;
-	int            split_fixed;  /* don't re-derive split_top from aspect */
-	int            split_pinned; /* split() set split_top; use it for insertion */
+	int            split_fixed;  /* split_top is final; never re-derive it */
+	int            split_pinned; /* split() set this node's direction */
 	int            is_node;
 };
 

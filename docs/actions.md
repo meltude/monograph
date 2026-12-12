@@ -198,8 +198,8 @@ monograph.bind("logo+ctrl+j", monograph.resize("grow", "height", 10, "ppt"))
 
 ### `split`
 
-Change the dwindle split orientation of the focused tile's parent. This edits
-the dwindle tree; it does not switch the monitor into tabbed layout. Use
+Set the sticky splith/splitv direction for the focused tile, like Sway. This
+edits the dwindle tree; it does not switch the monitor into tabbed layout. Use
 `setlayout` for that.
 
 ```lua
@@ -208,22 +208,24 @@ monograph.action("split", "vertical")
 monograph.action("split", "toggle")
 ```
 
-- `horizontal` / `h`: put the focused tile and its sibling side by side.
+- `horizontal` / `h`: put the focused tile and its siblings side by side.
 - `vertical` / `v`: stack them.
 - `toggle` / `t`: flip the current orientation.
 - `none` / `n`: rejected with an error; dwindle has no flattened split.
 
+The direction is sticky: a new window joins the focused tile's splith/splitv
+block as its last child, so `split vertical` followed by opening windows keeps
+stacking them below. Siblings in the same block share its space equally (1/N),
+like Sway's containers, instead of each new window halving the previous one.
+Removing one gives its share back to the remaining siblings.
+
 The split ratio (set by resize mode or pointer resize) is preserved when the
 axis flips, so switching a tuned pair between horizontal and vertical does not
-throw the ratio away. Only the focused tile's parent changes. `split` does
-nothing when the focused client is floating or fullscreen, has no tiled
-sibling, or the argument is unknown.
-
-The next window opened next to a tile in a split pair honors that orientation,
-so `split vertical` followed by opening a window stacks it. The pair created
-for the new window is not itself pinned: when a window opens next to it,
-dwindle's usual aspect-based rule applies again. Run `split` again to force a
-direction for that pair too.
+throw the ratio away. On a lone tiled window `split` only records the direction
+for the next window. `split` does nothing when the focused client is floating
+or fullscreen, or the argument is unknown. Split axes are never re-derived from
+the current geometry, so resizing, closing, or moving windows between monitors
+does not silently swap rows and columns.
 
 ### `togglegaps`
 

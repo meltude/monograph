@@ -417,7 +417,7 @@ static void bug_split_command(void)
 	dispatch_action("split", args, 1);
 	assert((*root)->split_top && (*root)->split_fixed);
 	assert((*root)->children[0]->box.width == 1000);
-	assert((*root)->children[0]->box.height == 350);
+	assert((*root)->children[0]->box.height == 233);
 
 	/* A tuned ratio follows the pair across an orientation change. */
 	(*root)->split_ratio = 1.6f;
@@ -459,9 +459,9 @@ static void bug_split_command(void)
 	strcpy(args[0], "v");
 	dispatch_action("split", args, 1);
 	assert(parent->split_top && parent->split_fixed);
-	assert(parent->children[0]->box.height == 350);
+	assert(parent->children[0]->box.height == 175);
 	assert(parent->children[1]->box.y
-			== parent->children[0]->box.y + 350);
+			== parent->children[0]->box.y + 175);
 
 	wl_list_remove(&third.flink);
 	dwindle_free_tree(*root);
@@ -469,7 +469,8 @@ static void bug_split_command(void)
 	cfg.animations.enabled = true;
 	fixture_finish(&f);
 
-	/* A lone tiled client has no parent, so split must be a no-op. */
+	/* A lone tiled client has no parent; split stores the direction that
+	 * the next window must use. */
 	Fixture g;
 	fixture_init(&g);
 	g.m.lt[0] = g.m.lt[1] = &layouts[0];
@@ -480,15 +481,15 @@ static void bug_split_command(void)
 	dwindle_recalc(*groot, 0);
 	strcpy(args[0], "toggle");
 	dispatch_action("split", args, 1);
-	assert(!(*groot)->split_top && !(*groot)->split_fixed);
+	assert((*groot)->split_top && !(*groot)->split_fixed);
 
 	dwindle_free_tree(*groot);
 	*groot = NULL;
 	cfg.animations.enabled = true;
 	fixture_finish(&g);
 
-	/* A window opened next to a split pair must use that orientation, but
-	 * the pair it creates is not itself pinned. */
+	/* A window opened next to a split pair inherits that orientation for
+	 * the pair it creates; the new pair is not explicitly pinned. */
 	Fixture h;
 	fixture_init(&h);
 	h.m.lt[0] = h.m.lt[1] = &layouts[0];
@@ -525,24 +526,82 @@ static void bug_split_command(void)
 	assert(top->split_top && top->split_fixed);
 	assert(!top->split_pinned);
 	assert(dwindle_find_leaf(top, &h.c));
-	assert(fourth_leaf->box.height == 175);
+	assert(fourth_leaf->box.height == 233);
 
-	/* The next insert anchors on the new window, so it must fall back to
-	 * the aspect rule instead of stacking forever. */
+	/* The next insert anchors on the new window and keeps stacking: the
+	 * direction is sticky, not re-derived from the new box. */
 	dwindle_insert(hroot, &fifth, &fourth, NULL);
 	dwindle_recalc(*hroot, 0);
 	DwindleNode *fifth_leaf = dwindle_find_leaf(*hroot, &fifth);
 	DwindleNode *inner = fifth_leaf->parent;
 	assert(inner && inner->parent == top);
 	assert(top->split_top && top->split_fixed);
-	assert(inner->is_node && !inner->split_top);
-	assert(!inner->split_fixed && !inner->split_pinned);
-	assert(inner->children[0]->box.width == 500);
+	assert(inner->is_node && inner->split_top);
+	assert(inner->split_fixed && !inner->split_pinned);
+	assert(inner->children[0]->box.width == 1000);
+	assert(inner->children[0]->box.height == 175);
 
 	dwindle_free_tree(*hroot);
 	*hroot = NULL;
 	cfg.animations.enabled = true;
 	fixture_finish(&h);
+}
+
+static void bug_dwindle_split_blocks(void)
+{
+	Fixture f;
+	fixture_init(&f);
+	f.m.lt[0] = f.m.lt[1] = &layouts[0];
+	cfg.animations.enabled = false;
+
+	Client b = {
+		.mon = &f.m,
+		.tags = 1,
+		.surface.xdg = &f.xdg,
+	};
+	Client c = {
+		.mon = &f.m,
+		.tags = 1,
+		.surface.xdg = &f.xdg,
+	};
+	DwindleNode **root = &f.m.dwindle_root[0];
+
+	dwindle_insert(root, &f.c, NULL, NULL);
+	dwindle_insert(root, &b, &f.c, NULL);
+	dwindle_insert(root, &c, &b, NULL);
+	(*root)->box = (struct wlr_box){0, 0, 1000, 700};
+	dwindle_recalc(*root, 0);
+
+	/* Sway-style splith: three siblings share the width equally. */
+	DwindleNode *a_leaf = dwindle_find_leaf(*root, &f.c);
+	DwindleNode *b_leaf = dwindle_find_leaf(*root, &b);
+	DwindleNode *c_leaf = dwindle_find_leaf(*root, &c);
+	assert(!(*root)->split_top);
+	assert(a_leaf->box.width == 333);
+	assert(b_leaf->box.width == 333);
+	assert(c_leaf->box.width == 334);
+
+	/* A tall root must not flip the existing horizontal splits. */
+	(*root)->box = (struct wlr_box){0, 0, 400, 1400};
+	dwindle_recalc(*root, 0);
+	assert(!(*root)->split_top);
+	assert(!a_leaf->parent->split_top);
+	assert(a_leaf->box.width == 133);
+	assert(b_leaf->box.width == 133);
+	assert(c_leaf->box.width == 134);
+
+	/* Closing the last sibling reclaims its third instead of leaving the
+	 * remaining pair lopsided. */
+	dwindle_remove(root, &c, NULL);
+	(*root)->box = (struct wlr_box){0, 0, 1000, 700};
+	dwindle_recalc(*root, 0);
+	assert(a_leaf->box.width == 500);
+	assert(b_leaf->box.width == 500);
+
+	dwindle_free_tree(*root);
+	*root = NULL;
+	cfg.animations.enabled = true;
+	fixture_finish(&f);
 }
 
 static void bug_human_status(void)
@@ -1069,6 +1128,7 @@ static void bug_regressions(void)
 	bug_resize_commands();
 	bug_move_commands();
 	bug_split_command();
+	bug_dwindle_split_blocks();
 	bug_floating_size();
 	bug_tiledrag_size();
 	bug_titlebar_geometry();

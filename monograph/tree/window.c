@@ -812,6 +812,21 @@ moveclient(int direction, int amount)
 }
 
 
+/* Flip every node in one same-direction block, not just the focused pair.
+ * A three-child splith block is stored as nested horizontal nodes; all of
+ * them must turn vertical for the result to match Sway's container toggle. */
+static void
+reorient_dwindle_block(DwindleNode *n, int old_top, int new_top)
+{
+	if (!n || !n->is_node || n->split_top != old_top)
+		return;
+	n->split_top = new_top;
+	n->split_fixed = 1;
+	reorient_dwindle_block(n->children[0], old_top, new_top);
+	reorient_dwindle_block(n->children[1], old_top, new_top);
+}
+
+
 static void
 splitclient(int kind)
 {
@@ -828,22 +843,30 @@ splitclient(int kind)
 
 	root = m->dwindle_root[current_tag_idx(m)];
 	leaf = root ? dwindle_find_leaf(root, c) : NULL;
-	parent = leaf ? leaf->parent : NULL;
-	if (!parent)
+	if (!leaf)
 		return;
+	parent = leaf->parent;
 
-	top = parent->split_top;
+	top = parent ? parent->split_top : leaf->split_top;
 	switch (kind) {
 	case SplitHorizontal: top = 0; break;
 	case SplitVertical: top = 1; break;
 	case SplitToggle: top = !top; break;
 	}
-	/* Keep the user's ratio when the split axis changes. Resetting it to an
-	 * even split would silently throw away a tuned resize on every
-	 * horizontal/vertical toggle. */
-	parent->split_top = top;
-	parent->split_fixed = 1;
-	parent->split_pinned = 1;
+
+	/* The direction is sticky for the next window too, including when the
+	 * focused client is the only tile and has no split parent yet. */
+	leaf->split_top = top;
+	if (parent) {
+		int old_top = parent->split_top;
+		DwindleNode *block = parent;
+
+		while (block->parent && block->parent->split_top == old_top)
+			block = block->parent;
+		if (top != old_top)
+			reorient_dwindle_block(block, old_top, top);
+		parent->split_pinned = 1;
+	}
 
 	gap = (m->gaps && cfg.appearance.gaps) ? (int)cfg.appearance.gaps : 0;
 	dwindle_relayout_root(root, m->w, gap);

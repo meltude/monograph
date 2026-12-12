@@ -75,26 +75,167 @@ dwindle_next_leaf(DwindleNode *n)
 }
 
 
-/*
- * Recursively distribute geometry downward from node n
- * gap is inner gap pixels between the two halves
- */
+/* Fraction of a split node's box used by its first child. */
+static float
+dwindle_first_fraction(DwindleNode *n)
+{
+	return n->split_ratio * 0.5f;
+}
+
 
 static void
-dwindle_recalc(DwindleNode *n, int gap)
+dwindle_set_first_fraction(DwindleNode *n, float f)
+{
+	if (f < 0.001f)
+		f = 0.001f;
+	else if (f > 0.999f)
+		f = 0.999f;
+	n->split_ratio = f * 2.0f;
+}
+
+
+/* Number of items in the same-direction block rooted at n. A subtree that
+ * splits on the other axis counts as a single item. */
+static int
+dwindle_block_items(DwindleNode *n, int split_top)
 {
 	if (!n)
-		return;
+		return 0;
+	if (!n->is_node || n->split_top != split_top)
+		return 1;
+	return dwindle_block_items(n->children[0], split_top)
+		+ dwindle_block_items(n->children[1], split_top);
+}
 
-	if (!n->is_node) {
-		if (n->client && !n->client->isfullscreen)
-			resize(n->client, n->box, 0);
-		return;
+
+/* Build the ancestor path that shares target's split direction, together
+ * with the absolute fraction each path node occupies inside that block. */
+static int
+dwindle_block_path(DwindleNode *target, int split_top,
+		DwindleNode ***path_out, float **p_out)
+{
+	int depth = 1;
+	for (DwindleNode *cur = target->parent;
+			cur && cur->split_top == split_top; cur = cur->parent)
+		depth++;
+
+	DwindleNode **path = calloc(depth, sizeof(*path));
+	float *p = calloc(depth, sizeof(*p));
+	if (!path || !p) {
+		free(path);
+		free(p);
+		return 0;
 	}
 
-	/* Wider than tall -> split left/right; taller -> split top/bottom. */
-	if (!n->split_fixed)
-		n->split_top = (n->box.height > n->box.width);
+	int len = 0;
+	path[len++] = target;
+	for (DwindleNode *cur = target->parent;
+			cur && cur->split_top == split_top; cur = cur->parent)
+		path[len++] = cur;
+
+	p[len - 1] = 1.0f;
+	for (int i = len - 1; i > 0; i--) {
+		DwindleNode *S = path[i];
+		float f = dwindle_first_fraction(S);
+		p[i - 1] = p[i] * (S->children[0] == path[i - 1]
+				? f : 1.0f - f);
+	}
+
+	*path_out = path;
+	*p_out = p;
+	return len;
+}
+
+
+/* Reserve 1/N of the target's direction block for a new last child, the way
+ * Sway's splith/splitv containers share space between siblings. Returns the
+ * first-child fraction for the new split. */
+static float
+dwindle_reserve_split(DwindleNode *target, int split_top)
+{
+	DwindleNode **path = NULL;
+	float *p = NULL;
+	float new_fraction = 0.5f;
+	int len = dwindle_block_path(target, split_top, &path, &p);
+
+	if (len > 0) {
+		int n_old = dwindle_block_items(path[len - 1], split_top);
+		float N = (float)(n_old + 1);
+
+		for (int i = len - 1; i > 0; i--) {
+			DwindleNode *S = path[i];
+			DwindleNode *child = path[i - 1];
+			float p_S = p[i];
+			float p_first = p_S * dwindle_first_fraction(S);
+			float p_first_new, p_S_new;
+
+			if (S->children[0] == child) {
+				p_first_new = p_first * (N - 1.0f) / N + 1.0f / N;
+				p_S_new = p_S * (N - 1.0f) / N + 1.0f / N;
+			} else {
+				p_first_new = p_first * (N - 1.0f) / N;
+				p_S_new = p_S * (N - 1.0f) / N + 1.0f / N;
+			}
+			dwindle_set_first_fraction(S, p_first_new / p_S_new);
+		}
+
+		float p_target = p[0];
+		float p_split = p_target * (N - 1.0f) / N + 1.0f / N;
+		if (p_split > 0.0f)
+			new_fraction = (p_target * (N - 1.0f) / N) / p_split;
+	}
+
+	free(path);
+	free(p);
+	return new_fraction;
+}
+
+
+/* Give the removed leaf's fraction back to the remaining items in the same
+ * direction block, preserving their relative sizes. */
+static void
+dwindle_reclaim_space(DwindleNode *parent, DwindleNode *leaf)
+{
+	int split_top = parent->split_top;
+	DwindleNode **path = NULL;
+	float *p = NULL;
+	int len = dwindle_block_path(parent, split_top, &path, &p);
+
+	if (len <= 0)
+		return;
+
+	float p_del = p[0] * (parent->children[0] == leaf
+			? dwindle_first_fraction(parent)
+			: 1.0f - dwindle_first_fraction(parent));
+	if (p_del > 0.999f)
+		p_del = 0.999f;
+
+	for (int i = len - 1; i > 0; i--) {
+		DwindleNode *S = path[i];
+		DwindleNode *child = path[i - 1];
+		float p_S = p[i];
+		float p_first = p_S * dwindle_first_fraction(S);
+		float denom = p_S - p_del;
+
+		if (denom < 0.0001f)
+			denom = 0.0001f;
+		if (S->children[0] == child)
+			dwindle_set_first_fraction(S, (p_first - p_del) / denom);
+		else
+			dwindle_set_first_fraction(S, p_first / denom);
+	}
+
+	free(path);
+	free(p);
+}
+
+
+/* Split n's box between its children, honoring the node's orientation. */
+static void
+dwindle_assign_children(DwindleNode *n, int gap)
+{
+	if (!n || !n->is_node)
+		return;
 
 	if (!n->split_top) {
 		int w1 = MAX(1, (int)(n->box.width / 2.0f * n->split_ratio) - gap / 2);
@@ -115,7 +256,30 @@ dwindle_recalc(DwindleNode *n, int gap)
 			n->box.width, MAX(1, n->box.height - h1 - gap)
 		};
 	}
+}
 
+
+/*
+ * Recursively distribute geometry downward from node n
+ * gap is inner gap pixels between the two halves
+ */
+
+static void
+dwindle_recalc(DwindleNode *n, int gap)
+{
+	if (!n)
+		return;
+
+	if (!n->is_node) {
+		if (n->client && !n->client->isfullscreen)
+			resize(n->client, n->box, 0);
+		return;
+	}
+
+	/* split_top is sticky: it comes from the parent's splith/splitv (or
+	 * from splitclient() for a lone window) and is never re-derived from
+	 * the current box. */
+	dwindle_assign_children(n, gap);
 	dwindle_recalc(n->children[0], gap);
 	dwindle_recalc(n->children[1], gap);
 }
@@ -158,6 +322,8 @@ dwindle_insert_at_edge(DwindleNode **root, Client *new_c, Client *target, Dwindl
 	new_parent->split_fixed = 1;
 	new_parent->children[new_c_first ? 0 : 1] = new_leaf;
 	new_parent->children[new_c_first ? 1 : 0] = opening_on;
+	new_leaf->split_top   = new_parent->split_top;
+	opening_on->split_top = new_parent->split_top;
 
 	opening_on->parent = new_parent;
 	new_leaf->parent   = new_parent;
@@ -196,28 +362,17 @@ dwindle_insert(DwindleNode **root, Client *new_c, Client *focused, DwindleHint *
 	if (!opening_on)
 		opening_on = dwindle_first_leaf(*root);
 
-	/* An explicit split() also decides how the next window is placed next
-	 * to this pair. The other split_fixed sources (resize, edge drop) do
-	 * not pin insertion, so they keep dwindle's aspect-based behavior. */
-	int inherit = opening_on->parent && opening_on->parent->split_pinned;
-	int split_top = inherit
+	/* In Sway, a new window joins the focused container's splith/splitv
+	 * block as its last child. A lone window keeps the direction chosen
+	 * by splitclient() until it gets a parent. */
+	int split_top = opening_on->parent
 		? opening_on->parent->split_top
-		: (opening_on->box.height > opening_on->box.width);
-	int new_first;
-
-	if (split_top) {
-		int mid_y = opening_on->box.y + opening_on->box.height / 2;
-		new_first = (cursor->y < mid_y);
-	} else {
-		int mid_x = opening_on->box.x + opening_on->box.width / 2;
-		new_first = (cursor->x < mid_x);
-	}
+		: opening_on->split_top;
+	float first_fraction = dwindle_reserve_split(opening_on, split_top);
 
 	if (hint) {
 		hint->old_box = opening_on->box;
-		hint->edge = split_top
-			? (new_first ? EDGE_TOP    : EDGE_BOTTOM)
-			: (new_first ? EDGE_LEFT   : EDGE_RIGHT);
+		hint->edge = split_top ? EDGE_BOTTOM : EDGE_RIGHT;
 	}
 
 	DwindleNode *new_parent   = dwindle_new_node();
@@ -225,11 +380,15 @@ dwindle_insert(DwindleNode **root, Client *new_c, Client *focused, DwindleHint *
 	new_parent->box           = opening_on->box;
 	new_parent->parent        = opening_on->parent;
 	new_parent->split_top     = split_top;
-	/* Freeze only an orientation the user explicitly asked for; aspect-made
-	 * choices keep adapting on later relayouts. */
-	new_parent->split_fixed   = inherit;
-	new_parent->children[0]   = new_first ? new_leaf : opening_on;
-	new_parent->children[1]   = new_first ? opening_on : new_leaf;
+	new_parent->split_fixed   = 1;
+	new_parent->split_ratio   = first_fraction * 2.0f;
+	new_parent->children[0]   = opening_on;
+	new_parent->children[1]   = new_leaf;
+
+	/* The direction is sticky; both leaves carry it so the next insert
+	 * next to either one keeps the same axis. */
+	opening_on->split_top = split_top;
+	new_leaf->split_top   = split_top;
 
 	opening_on->parent = new_parent;
 	new_leaf->parent   = new_parent;
@@ -267,6 +426,8 @@ dwindle_remove_leaf(DwindleNode **root, DwindleNode *leaf, DwindleHint *hint)
 		? parent->children[1] : parent->children[0];
 	DwindleNode *grandparent = parent->parent;
 
+	dwindle_reclaim_space(parent, leaf);
+
 	if (hint) {
 		hint->old_box = sibling->box;
 		hint->edge = parent->split_top
@@ -303,8 +464,12 @@ dwindle_remove_client(Client *c)
 {
 	Monitor *m;
 	wl_list_for_each(m, &mons, link)
-		for (int i = 0; i < TAGCOUNT; i++)
+		for (int i = 0; i < TAGCOUNT; i++) {
 			dwindle_remove(&m->dwindle_root[i], c, NULL);
+			/* Do not leave a freed client as the insertion anchor. */
+			if (m->dwindle_focus[i] == c)
+				m->dwindle_focus[i] = NULL;
+		}
 }
 
 
