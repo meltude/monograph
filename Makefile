@@ -1,8 +1,8 @@
 .POSIX:
 .SUFFIXES:
 
-# Build configuration (was config.mk; inlined here).
-_VERSION = 0.10
+# Build configuration
+_VERSION = 0.20
 VERSION  = `git describe --tags --dirty 2>/dev/null || echo $(_VERSION)`
 
 PKG_CONFIG = pkg-config
@@ -14,11 +14,6 @@ DATDIR = $(PREFIX)/share
 
 WLR_INCS = `$(PKG_CONFIG) --cflags wlroots-0.20`
 WLR_LIBS = `$(PKG_CONFIG) --libs wlroots-0.20`
-
-# Allow using an alternative wlroots installation
-#WLR_INCS = -I/usr/include/pixman-1 -I/usr/include/elogind -I/usr/include/libdrm \
-#	-I$(PWD)/wlroots/include
-#WLR_LIBS = -Wl,-rpath,$(PWD)/wlroots/build -L$(PWD)/wlroots/build -lwlroots-0.19
 
 #XWAYLAND =
 #XLIBS =

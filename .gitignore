@@ -4,6 +4,11 @@
 *.o
 /monoctl/monoctl
 
+/protocols/generated/
+/tools/monoctl/build/
+/tools/monoctl/include/*-protocol.c
+/tools/monoctl/include/*-protocol.h
+
 *.log
 
 target/
